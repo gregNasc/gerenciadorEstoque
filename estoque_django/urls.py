@@ -19,6 +19,7 @@ urlpatterns = [
     path('accounts/logout/', auth_views.LogoutView.as_view(), name='logout'),
     #path('estoque/', include('estoque.urls')),
     path('insumos/', include('insumos.urls')),
+    path('monitoramento/', include('monitoramento.urls')),
     path('integracao/', include('integracao.urls')),
     path('auditorias/', include('auditorias.urls')),
     path('ordens-servico/', include('ordens_servico.urls')),

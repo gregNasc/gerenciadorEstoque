@@ -1414,6 +1414,9 @@ def importar_excel(request):
             'inventarios_atualizados': 0,
             'bases_criadas': 0,
             'removidos': 0,
+            'preservados_monitoramento': 0,
+            'pendencias_monitoramento_reprocessadas': 0,
+            'pendencias_monitoramento_aplicadas': 0,
             'abas': [],
             'avisos': [],
             'avisos_total': 0,
@@ -1468,6 +1471,7 @@ def importar_excel(request):
 
             inventarios_importados_ids = set()
             escopos_importados = set()
+            monitoramento_chaves_afetadas = set()
 
             for aba_nome, cabecalho in abas_calendario:
                 sheet = wb[aba_nome]
@@ -1663,14 +1667,60 @@ def importar_excel(request):
 
                     # O tipo faz parte da identidade: uma loja pode ter CA, CP e T no mesmo dia.
                     tipo_inventario = defaults.get('tipo') or ''
-                    inventario, created = Inventario.objects.get_or_create(
-                        cliente=cliente,
-                        loja=str(loja),
-                        base=base,
-                        data_inicio=data_inicio,
-                        tipo=tipo_inventario,
-                        defaults=defaults
+                    loja_normalizada = (
+                        str(int(loja))
+                        if isinstance(loja, float) and loja.is_integer()
+                        else str(loja).strip()
                     )
+                    if cliente.sigla == 'OXX' and tipo_inventario == 'T':
+                        candidatos_identidade = Inventario.objects.filter(
+                            cliente=cliente,
+                            loja=loja_normalizada,
+                            base__empresa_id=base.empresa_id,
+                            data_inicio=data_inicio,
+                            tipo=tipo_inventario,
+                        ).order_by('pk')
+                        quantidade_candidatos = candidatos_identidade.count()
+                        if quantidade_candidatos > 1:
+                            ids_ambiguos = set(
+                                candidatos_identidade.values_list('pk', flat=True)
+                            )
+                            inventarios_importados_ids.update(ids_ambiguos)
+                            escopos_importados.add((
+                                data_inicio.year, data_inicio.month, base.id,
+                            ))
+                            adicionar_aviso_importacao(
+                                resumo_importacao,
+                                f'Aba {aba_nome}, linha {row_idx}: há mais de um '
+                                f'inventário OXX T para a loja {loja_normalizada} '
+                                f'na data {data_inicio:%d/%m/%Y}; vínculo automático suspenso.'
+                            )
+                            monitoramento_chaves_afetadas.add((
+                                base.empresa_id, loja_normalizada, data_inicio,
+                            ))
+                            continue
+                        inventario = candidatos_identidade.first()
+                        created = inventario is None
+                        if created:
+                            valores_criacao = dict(defaults)
+                            valores_criacao.pop('tipo', None)
+                            inventario = Inventario.objects.create(
+                                cliente=cliente,
+                                loja=loja_normalizada,
+                                base=base,
+                                data_inicio=data_inicio,
+                                tipo=tipo_inventario,
+                                **valores_criacao,
+                            )
+                    else:
+                        inventario, created = Inventario.objects.get_or_create(
+                            cliente=cliente,
+                            loja=loja_normalizada,
+                            base=base,
+                            data_inicio=data_inicio,
+                            tipo=tipo_inventario,
+                            defaults=defaults,
+                        )
                     if not created:
                         from integracao.models import InventoryPlanningEventBinding
                         sincronizado_api = InventoryPlanningEventBinding.objects.filter(
@@ -1685,6 +1735,8 @@ def importar_excel(request):
                         else:
                             for key, value in defaults.items():
                                 setattr(inventario, key, value)
+                            if cliente.sigla == 'OXX' and tipo_inventario == 'T':
+                                inventario.base = base
                             inventario.save()
                             atualizados += 1
                     else:
@@ -1692,6 +1744,12 @@ def importar_excel(request):
 
                     inventarios_importados_ids.add(inventario.id)
                     escopos_importados.add((data_inicio.year, data_inicio.month, base.id))
+                    if cliente.sigla == 'OXX' and tipo_inventario == 'T':
+                        monitoramento_chaves_afetadas.add((
+                            base.empresa_id,
+                            loja_normalizada,
+                            data_inicio,
+                        ))
 
                 resumo_importacao['inventarios_criados'] += contador
                 resumo_importacao['inventarios_atualizados'] += atualizados
@@ -1716,9 +1774,24 @@ def importar_excel(request):
                     .filter(planning_event_binding__isnull=True)
                     .exclude(id__in=inventarios_importados_ids)
                 )
-                quantidade = obsoletos.count()
+                monitorados_ids = obsoletos.filter(
+                    Q(identidade_monitoramento__isnull=False)
+                    | Q(ciclos_monitoramento__isnull=False)
+                    | Q(eventos_monitoramento__isnull=False)
+                    | Q(estado_monitoramento__isnull=False)
+                ).values_list('pk', flat=True).distinct()
+                preservados = obsoletos.filter(pk__in=monitorados_ids).count()
+                if preservados:
+                    resumo_importacao['preservados_monitoramento'] += preservados
+                    adicionar_aviso_importacao(
+                        resumo_importacao,
+                        f'{preservados} inventário(s) ausente(s) da revisão foram '
+                        'preservados por possuírem histórico de monitoramento.'
+                    )
+                removiveis = obsoletos.exclude(pk__in=monitorados_ids)
+                quantidade = removiveis.count()
                 if quantidade:
-                    obsoletos.delete()
+                    removiveis.delete()
                     removidos_revisao += quantidade
 
             if removidos_revisao:
@@ -1728,6 +1801,17 @@ def importar_excel(request):
                 )
 
             resumo_importacao['removidos'] = removidos_revisao
+            if monitoramento_chaves_afetadas:
+                from monitoramento.services.ingestao import reprocessar_pendencias_afetadas
+                reprocessamento = reprocessar_pendencias_afetadas(
+                    monitoramento_chaves_afetadas
+                )
+                resumo_importacao['pendencias_monitoramento_reprocessadas'] = (
+                    reprocessamento['reprocessadas']
+                )
+                resumo_importacao['pendencias_monitoramento_aplicadas'] = (
+                    reprocessamento['aplicadas']
+                )
             request.session['resumo_importacao_excel'] = resumo_importacao
             messages.success(request, 'Importação concluída!')
             return redirect('insumos:importar_excel')

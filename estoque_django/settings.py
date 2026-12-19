@@ -158,6 +158,7 @@ INSTALLED_APPS = ([
     'auditorias.apps.AuditoriasConfig',
     'core',
     'insumos',
+    'monitoramento.apps.MonitoramentoConfig',
     'integracao.apps.IntegracaoConfig',
     'ordens_servico.apps.OrdensServicoConfig',
     'compras.apps.ComprasConfig',
@@ -519,6 +520,16 @@ CACHES = {
         'TIMEOUT': INVENTORY_PLANNING_CATALOG_CACHE_TTL,
     }
 }
+
+MONITORAMENTO_IDENTIFICACAO_POR_MINUTO = int(
+    os.getenv('MONITORAMENTO_IDENTIFICACAO_POR_MINUTO', '30')
+)
+MONITORAMENTO_HEARTBEATS_POR_MINUTO = int(
+    os.getenv('MONITORAMENTO_HEARTBEATS_POR_MINUTO', '180')
+)
+MONITORAMENTO_LEITURAS_POR_MINUTO = int(
+    os.getenv('MONITORAMENTO_LEITURAS_POR_MINUTO', '120')
+)
 
 LOGGING = {
     'version': 1,
