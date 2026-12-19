@@ -169,10 +169,13 @@
             </div>
         </div>
 
-        {% if resumo_importacao.removidos or resumo_importacao.bases_criadas %}
+        {% if resumo_importacao.removidos or resumo_importacao.bases_criadas or resumo_importacao.preservados_monitoramento or resumo_importacao.pendencias_monitoramento_reprocessadas %}
             <div class="alert alert-secondary border-0">
                 Bases criadas: <strong>{{ resumo_importacao.bases_criadas }}</strong>.
                 Inventarios planejados removidos por revisao: <strong>{{ resumo_importacao.removidos }}</strong>.
+                Inventarios preservados por monitoramento: <strong>{{ resumo_importacao.preservados_monitoramento }}</strong>.
+                Pendencias de monitoramento reprocessadas: <strong>{{ resumo_importacao.pendencias_monitoramento_reprocessadas }}</strong>
+                (aplicadas: <strong>{{ resumo_importacao.pendencias_monitoramento_aplicadas }}</strong>).
             </div>
         {% endif %}
     {% else %}
