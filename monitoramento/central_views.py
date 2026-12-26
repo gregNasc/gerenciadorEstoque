@@ -19,7 +19,7 @@ from monitoramento.models import (
     OcorrenciaMonitoramento,
 )
 from monitoramento.policies import MonitoramentoPolicy
-from monitoramento.services.central import CentralMonitoramentoService
+from monitoramento.services.central import CentralMonitoramentoService, secoes_detalhe
 from monitoramento.services.ocorrencias import marcar_ciencia
 from monitoramento.services.tempo_real import agendar_publicacao
 
@@ -116,12 +116,13 @@ def operacao_detalhe(request, inventario_id):
                 EventoMonitoramento.objects.filter(
                     Q(inventario=inventario)
                     | Q(decisao_vinculo__inventario=inventario),
-                ).select_related('agente', 'ciclo'),
+                ).select_related('agente', 'ciclo', 'decisao_vinculo'),
             ).order_by('-observado_em', '-pk')[:20]
         )
     return render(request, 'monitoramento/detalhe.html', {
         'linha': linha,
         'inventario': inventario,
+        'secoes': secoes_detalhe(linha),
         'eventos': eventos,
         'pode_historico': pode_historico,
         'retorno': _retorno_seguro(request),
@@ -146,7 +147,7 @@ def operacao_historico(request, inventario_id):
             'situacao': evento.get_situacao_display(),
             'observado_em': evento.observado_em.isoformat(),
             'ciclo': evento.ciclo_declarado,
-            'mudancas': evento.mudancas,
+            'mudancas': evento.mudancas if evento.empresa_id == inventario.base.empresa_id else [],
         } for evento in pagina],
         'pagina': pagina.number,
         'paginas': pagina.paginator.num_pages,

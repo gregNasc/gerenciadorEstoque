@@ -39,7 +39,7 @@
           <td><strong>Loja {{ linha.inventario.loja }}</strong><br><span class="small text-muted">{{ linha.inventario.data_inicio|date:'d/m/Y' }} · ciclo {{ linha.ciclo.numero|default:'—' }}</span></td>
           <td>{{ linha.inventario.base.nome }}<br><span class="small text-muted">{{ linha.lider }}</span></td>
           <td><span class="monitor-pill status-{{ linha.status|lower }}">{{ linha.status_label }}</span>{% if linha.divergencia %}<br><small class="text-danger">Com divergências</small>{% endif %}{% if linha.reabertura %}<br><small>Reabertura</small>{% endif %}</td>
-          <td><span class="monitor-dot com-{{ linha.comunicacao|lower }}" aria-hidden="true"></span>{{ linha.comunicacao_label }}<br><small class="text-muted">{{ linha.equipamento.patrimonio|default:'Sem patrimônio' }}</small></td>
+          <td><span class="monitor-dot com-{{ linha.comunicacao|lower }}" aria-hidden="true"></span>{{ linha.comunicacao_label }}<br><small class="text-muted">{% if linha.estado.emprestado %}Equipamento emprestado{% else %}{{ linha.equipamento.patrimonio|default:'Sem patrimônio' }}{% endif %}</small></td>
           <td>{{ linha.progresso }}<br><small class="text-muted">Total: {{ linha.total }}</small></td>
           <td>{{ linha.carga.status }}<br><small class="text-muted">MC-65 {{ linha.carga.mc65 }} · Android {{ linha.carga.android }}</small></td>
           <td>{% if linha.auditoria %}{{ linha.auditoria.relatorios_presentes }}/5 · {{ linha.auditoria.pastas_presentes }}/6 · {{ linha.auditoria.arquivos_finais_presentes }}/3{% if linha.docs_pendentes %}<br><small class="text-warning-emphasis">Pendente</small>{% endif %}{% else %}<span class="text-muted">Não auditado</span>{% endif %}</td>

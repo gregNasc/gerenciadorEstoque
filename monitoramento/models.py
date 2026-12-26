@@ -407,7 +407,14 @@ class DecisaoVinculoEvento(models.Model):
         errors = {}
         if self.inventario_id:
             if self.inventario.base.empresa_id != self.evento.empresa_id:
-                errors['inventario'] = 'A operação pertence a outra empresa.'
+                from monitoramento.services.politica_emprestimo import par
+                inv = self.inventario
+                par_id = par(self.evento.empresa_id, getattr(settings, 'MONITORAMENTO_EMPRESTIMO_OXX', None))
+                if not (par_id == inv.base.empresa_id and inv.cliente.sigla == 'OXX'
+                        and inv.tipo == 'T' and inv.loja == self.evento.loja_snapshot
+                        and inv.data_inicio == self.evento.data_operacional_snapshot
+                        and 'emprestimo_interempresa' in (self.alertas or [])):
+                    errors['inventario'] = 'A operação pertence a outra empresa.'
         if self.ciclo_id:
             if not self.inventario_id or self.ciclo.inventario_id != self.inventario_id:
                 errors['ciclo'] = 'O ciclo não pertence à operação vinculada.'
@@ -520,13 +527,21 @@ class EstadoOperacaoMonitorada(models.Model):
         if errors:
             raise ValidationError(errors)
 
+    @property
+    def emprestado(self):
+        return bool(self.ultimo_evento_aplicado_id and
+                    self.ultimo_evento_aplicado.empresa_id != self.empresa_id)
+
+    def _contato_operacao(self):
+        if self.emprestado:
+            return self.ultimo_evento_aplicado.recebido_em
+        return self.agente_atual.ultimo_contato if self.agente_atual_id else None
+
     def status_comunicacao(self, *, agora=None):
         from monitoramento.services.comunicacao import classificar_comunicacao
 
         return classificar_comunicacao(
-            ultimo_contato=(
-                self.agente_atual.ultimo_contato if self.agente_atual_id else None
-            ),
+            ultimo_contato=self._contato_operacao(),
             agora=agora,
         )
 
@@ -534,9 +549,7 @@ class EstadoOperacaoMonitorada(models.Model):
         from monitoramento.services.comunicacao import classificar_estado_exibicao
 
         return classificar_estado_exibicao(
-            ultimo_contato=(
-                self.agente_atual.ultimo_contato if self.agente_atual_id else None
-            ),
+            ultimo_contato=self._contato_operacao(),
             possui_leitura=bool(self.primeira_leitura_em),
             finalizado=self.status_operacional == self.StatusOperacional.FINALIZADO,
             agora=agora,

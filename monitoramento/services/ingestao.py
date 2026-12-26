@@ -2,6 +2,8 @@ import hashlib
 import json
 import re
 
+from django.conf import settings
+from monitoramento.services.politica_emprestimo import par, resolver_autorizado
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -144,7 +146,7 @@ def _aplicar_estado(evento, decisao):
         numero_ciclo = evento.ciclo_declarado
         estado = EstadoOperacaoMonitorada(
             inventario=inventario,
-            empresa=evento.empresa,
+            empresa_id=inventario.base.empresa_id,
             ciclo_atual=numero_ciclo,
         )
     else:
@@ -166,7 +168,7 @@ def _aplicar_estado(evento, decisao):
     ciclo, _ = CicloMonitoramento.objects.get_or_create(
         inventario=inventario,
         numero=numero_ciclo,
-        defaults={'empresa': evento.empresa},
+        defaults={'empresa_id': inventario.base.empresa_id},
     )
     agora_evento = evento.observado_em
     update_ciclo = []
@@ -193,8 +195,8 @@ def _aplicar_estado(evento, decisao):
         ciclo.save(update_fields=tuple(dict.fromkeys(update_ciclo)) + ('atualizado_em',))
 
     primeira_leitura = estado.primeira_leitura_em or evento.observado_em
-    estado.empresa = evento.empresa
-    estado.agente_atual = evento.agente
+    estado.empresa_id = inventario.base.empresa_id
+    estado.agente_atual = evento.agente if estado.empresa_id == evento.empresa_id else None
     estado.ultimo_evento_aplicado = evento
     estado.status_operacional = (
         EstadoOperacaoMonitorada.StatusOperacional.FINALIZADO
@@ -241,6 +243,8 @@ def _criar_decisao(evento, resultado):
         alertas.append('sequencia_oxxo_divergente')
     if not resultado.referencia_independente and evento.sequencia_oxxo:
         alertas.append('sem_referencia_independente')
+    if resultado.inventario.base.empresa_id != evento.empresa_id:
+        alertas.append('emprestimo_interempresa')
     if resultado.inventario.base_id != evento.agente.equipamento.regional_id:
         alertas.append('base_notebook_divergente')
     return DecisaoVinculoEvento.objects.create(
@@ -254,8 +258,13 @@ def _criar_decisao(evento, resultado):
     )
 
 
+def _politica():
+    return getattr(settings, 'MONITORAMENTO_EMPRESTIMO_OXX', None)
+
+
 def _resultado_vinculo(validado, agente):
-    return resolver_operacao(
+    return resolver_autorizado(
+        resolver_operacao, _politica(),
         empresa_id=agente.empresa_id,
         cliente_sigla='OXX',
         loja=validado.loja,
@@ -274,6 +283,11 @@ def ingerir_evento(*, agente, validado):
                 .select_related('equipamento__regional')
                 .get(pk=agente.pk)
             )
+            if (not agente.ativo or agente.revogado_em or
+                    agente.empresa_id != agente.equipamento.regional.empresa_id or
+                    agente.numero_serie_snapshot != validado.numero_serie or
+                    agente.equipamento.status in {'BAIXA', 'INATIVO'}):
+                raise ConflitoEvento('agente_indisponivel')
             existente = (
                 EventoMonitoramento.objects.select_related('decisao_vinculo')
                 .filter(evento=validado.evento)
@@ -302,7 +316,9 @@ def ingerir_evento(*, agente, validado):
                 evento=validado.evento,
                 agente=agente,
                 empresa=agente.empresa,
-                inventario=resultado.inventario,
+                # A decisão aponta para a operação externa. O evento conserva a origem.
+                inventario=(resultado.inventario if resultado.inventario and
+                            resultado.inventario.base.empresa_id == agente.empresa_id else None),
                 tipo=validado.tipo,
                 situacao=situacao,
                 versao_esquema=validado.versao_esquema,
@@ -330,7 +346,7 @@ def ingerir_evento(*, agente, validado):
                 else agente.equipamento.regional_id
             )
             agendar_publicacao(
-                empresa_id=agente.empresa_id,
+                empresa_id=decisao.inventario.base.empresa_id if decisao.inventario_id else agente.empresa_id,
                 base_id=base_id,
                 recurso='operacoes',
             )
@@ -366,7 +382,14 @@ def reprocessar_decisao(decisao):
     if decisao.estado_aplicado:
         return decisao
     evento = decisao.evento
-    resultado = resolver_operacao(
+    if (not evento.agente.ativo or evento.agente.revogado_em
+            or evento.agente.equipamento.status in {'BAIXA', 'INATIVO'}
+            or evento.agente.numero_serie_snapshot != evento.numero_serie_snapshot
+            or evento.agente.empresa_id != evento.empresa_id
+            or evento.agente.equipamento.regional.empresa_id != evento.empresa_id):
+        return decisao
+    resultado = resolver_autorizado(
+        resolver_operacao, _politica(),
         empresa_id=evento.empresa_id,
         cliente_sigla='OXX',
         loja=evento.loja_snapshot,
@@ -392,6 +415,8 @@ def reprocessar_decisao(decisao):
         decisao.sequencia_consistente = resultado.sequencia_consistente
         decisao.referencia_independente = resultado.referencia_independente
         decisao.alertas = []
+        if resultado.inventario.base.empresa_id != evento.empresa_id:
+            decisao.alertas.append('emprestimo_interempresa')
         if resultado.sequencia_consistente is False:
             decisao.alertas.append('sequencia_oxxo_divergente')
         if not resultado.referencia_independente and evento.sequencia_oxxo:
@@ -406,7 +431,7 @@ def reprocessar_decisao(decisao):
     if decisao.status == DecisaoVinculoEvento.Status.VINCULADO:
         _aplicar_estado(evento, decisao)
     agendar_publicacao(
-        empresa_id=evento.empresa_id,
+        empresa_id=decisao.inventario.base.empresa_id if decisao.inventario_id else evento.empresa_id,
         base_id=(
             decisao.inventario.base_id
             if decisao.inventario_id
@@ -425,6 +450,10 @@ def reprocessar_pendencias_afetadas(chaves):
     }
     if not chaves:
         return {'reprocessadas': 0, 'aplicadas': 0}
+    chaves.update({
+        (par(e, _politica()), loja, data) for e, loja, data in chaves
+        if par(e, _politica()) is not None
+    })
     empresa_ids = {chave[0] for chave in chaves}
     queryset = DecisaoVinculoEvento.objects.filter(
         estado_aplicado=False,

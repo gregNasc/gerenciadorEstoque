@@ -82,7 +82,8 @@ def _acrescentar_agenda(resposta, evento):
         .filter(evento__evento=evento)
         .first()
     )
-    if decisao is None or decisao.inventario_id is None:
+    if (decisao is None or decisao.inventario_id is None or
+            decisao.inventario.base.empresa_id != decisao.evento.empresa_id):
         resposta.update(base_inventario_id=None, base_inventario='')
     else:
         resposta.update(

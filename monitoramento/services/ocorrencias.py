@@ -140,7 +140,7 @@ def avaliar_ocorrencias(*, agora=None):
             finalizado = estado.status_operacional == estado.StatusOperacional.FINALIZADO
             ciclo_obj = inventario.ciclos_monitoramento.filter(numero=estado.ciclo_atual).first()
             comunicacao = estado.status_comunicacao(agora=agora)
-            if agente and not finalizado and comunicacao in {
+            if (agente or estado.emprestado) and not finalizado and comunicacao in {
                 StatusComunicacao.ATRASADA, StatusComunicacao.OFFLINE,
             }:
                 severidade = (
@@ -150,22 +150,23 @@ def avaliar_ocorrencias(*, agora=None):
                 )
                 ocorrencia, mudou = observar_ocorrencia(
                     empresa_id=estado.empresa_id, regra='COMUNICACAO',
-                    entidade_tipo='AGENTE', entidade_chave=agente.pk,
+                    entidade_tipo='AGENTE' if agente else 'INVENTARIO',
+                    entidade_chave=agente.pk if agente else inventario.pk,
                     severidade=severidade,
                     titulo='Notebook offline' if comunicacao == StatusComunicacao.OFFLINE else 'Comunicação atrasada',
-                    evidencia={'status': comunicacao, 'ultimo_contato': agente.ultimo_contato.isoformat() if agente.ultimo_contato else None},
+                    evidencia={'status': comunicacao, 'ultimo_contato': estado._contato_operacao().isoformat() if estado._contato_operacao() else None},
                     inventario=inventario, agente=agente, ciclo=ciclo_obj, agora=agora,
                 )
                 ativas.add(ocorrencia.pk); alteradas += int(mudou)
                 if mudou:
                     bases_alteradas.add((estado.empresa_id, inventario.base_id))
-            if agente and agente.equipamento.regional_id != inventario.base_id:
+            if estado.emprestado or (agente and agente.equipamento.regional_id != inventario.base_id):
                 ocorrencia, mudou = observar_ocorrencia(
                     empresa_id=estado.empresa_id, regra='BASE_DIVERGENTE',
                     entidade_tipo='INVENTARIO', entidade_chave=inventario.pk,
                     severidade=OcorrenciaMonitoramento.Severidade.INFORMATIVA,
-                    titulo='Notebook de outra base',
-                    evidencia={'base_operacao_id': inventario.base_id, 'base_notebook_id': agente.equipamento.regional_id},
+                    titulo='Equipamento emprestado' if estado.emprestado else 'Notebook de outra base',
+                    evidencia={'base_operacao_id': inventario.base_id, 'base_notebook_id': agente.equipamento.regional_id if agente else None},
                     inventario=inventario, agente=agente, ciclo=ciclo_obj, agora=agora,
                 )
                 ativas.add(ocorrencia.pk); alteradas += int(mudou)

@@ -69,6 +69,7 @@ class MonitoramentoPolicy:
             | Q(decisao_vinculo__inventario__in=inventarios)
             | Q(
                 inventario__isnull=True,
+                decisao_vinculo__inventario__isnull=True,
                 agente__equipamento__regional__in=bases,
             )
         ).distinct()

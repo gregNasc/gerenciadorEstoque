@@ -151,6 +151,27 @@ class CentralM11Tests(MonitoramentoFixtureMixin, TestCase):
         self.assertTrue(linha['finalizado'])
         self.assertFalse(linha['critico'])
 
+    def test_detalhe_exibe_secoes_com_dados_operacionais_e_preserva_zero(self):
+        self._estado(dados_atuais={
+            'Cadastro': 'Importado',
+            'TAGs fechadas / mapeadas': '156 / 168',
+            'Transmissões': 0,
+            'Sequência importada': 'SEQ-0123',
+            'Ruptura Geral': 'Sem vínculo confirmado',
+            'Carga · geração observada': 'Observada na leitura',
+        })
+        response = self.client.get(
+            reverse('monitoramento:operacao_detalhe', args=[self.inventario_a1.pk])
+        )
+        for texto in (
+            'Etapas do inventário', 'Contagem e equipe', 'Relatórios da loja',
+            'Validação do cadastro', 'Carga dos coletores', 'Linha do tempo',
+            'Importado', '156 / 168', 'SEQ-0123', 'Sem vínculo confirmado',
+            'Observada na leitura',
+        ):
+            self.assertContains(response, texto)
+        self.assertIn(('Transmissões', 0), dict(response.context['secoes'])['Contagem e equipe'])
+
     def test_variantes_de_carga_aparecem_no_detalhe(self):
         self._estado(dados_atuais={
             'Carga dos coletores': 'Completa',

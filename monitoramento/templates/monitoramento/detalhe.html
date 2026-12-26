@@ -1,19 +1,130 @@
 {% extends 'estoque/base.html' %}
 {% load static %}
+
 {% block title %}Loja {{ inventario.loja }} · Central OXXO{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'monitoramento/central.css' %}">{% endblock %}
+{% block extra_css %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'monitoramento/central.css' %}">
+{% endblock %}
+
 {% block content %}
-<main class="monitor-shell container-fluid py-3">
+<div class="monitor-shell container-fluid py-3">
   <a class="btn btn-sm btn-outline-secondary mb-3" href="{{ retorno }}">← Voltar à Central</a>
-  <header class="d-flex flex-wrap justify-content-between gap-3 mb-4">
-    <div><p class="text-uppercase small text-muted fw-semibold mb-1">Operação OXXO T</p><h1 class="h3 mb-1">Loja {{ inventario.loja }}</h1><p class="text-muted mb-0">{{ inventario.data_inicio|date:'d/m/Y' }} · {{ inventario.base.nome }} · {{ linha.lider }}</p></div>
-    <div><span class="monitor-pill status-{{ linha.status|lower }}">{{ linha.status_label }}</span> <span class="monitor-pill"><span class="monitor-dot com-{{ linha.comunicacao|lower }}"></span>{{ linha.comunicacao_label }}</span></div>
+  <header class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
+    <div>
+      <p class="text-uppercase small text-muted fw-semibold mb-1">Operação OXXO T</p>
+      <h1 class="h3 mb-1">Loja {{ inventario.loja }}</h1>
+      <p class="text-muted mb-0">{{ inventario.data_inicio|date:'d/m/Y' }} · {{ inventario.base.nome }} · {{ linha.lider }}</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <span class="monitor-pill status-{{ linha.status|lower }}">{{ linha.status_label }}</span>
+      <span class="monitor-pill"><span class="monitor-dot com-{{ linha.comunicacao|lower }}" aria-hidden="true"></span>{{ linha.comunicacao_label }}</span>
+    </div>
   </header>
-  <div class="row g-3">
-    <div class="col-12 col-xl-4"><section class="card h-100"><div class="card-header"><strong>Execução</strong></div><dl class="monitor-dl card-body mb-0"><dt>Ciclo atual</dt><dd>{{ linha.ciclo.numero|default:'—' }}</dd><dt>Progresso</dt><dd>{{ linha.progresso }}</dd><dt>Total</dt><dd>{{ linha.total }}</dd><dt>Primeira leitura</dt><dd>{{ linha.estado.primeira_leitura_em|date:'d/m/Y H:i:s'|default:'—' }}</dd><dt>Última leitura válida</dt><dd>{{ linha.ultima_leitura|date:'d/m/Y H:i:s'|default:'—' }}</dd><dt>Envio original</dt><dd>{% if linha.envio_original %}Confirmado{% else %}Não confirmado{% endif %}</dd></dl></section></div>
-    <div class="col-12 col-xl-4"><section class="card h-100"><div class="card-header"><strong>Notebook e carga</strong></div><dl class="monitor-dl card-body mb-0"><dt>Patrimônio</dt><dd>{{ linha.equipamento.patrimonio|default:'—' }}</dd><dt>Número de série</dt><dd>{{ linha.agente.numero_serie_snapshot|default:'—' }}</dd><dt>Versão do agente</dt><dd>{{ linha.agente.versao_agente|default:'—' }}</dd><dt>Carga</dt><dd>{{ linha.carga.status }}</dd><dt>Arquivos</dt><dd>{{ linha.carga.arquivos }}</dd><dt>MC-65 / Android</dt><dd>{{ linha.carga.mc65 }} / {{ linha.carga.android }}</dd><dt>Atualidade</dt><dd>{{ linha.carga.atualidade }}</dd><dt>Consistência</dt><dd>{{ linha.carga.consistencia }}</dd></dl></section></div>
-    <div class="col-12 col-xl-4"><section class="card h-100"><div class="card-header"><strong>Documentação do ciclo</strong></div><div class="card-body">{% if linha.auditoria %}<div class="monitor-doc-grid"><div><strong>{{ linha.auditoria.relatorios_presentes }}/5</strong><span>Relatórios</span></div><div><strong>{{ linha.auditoria.pastas_presentes }}/6</strong><span>Pastas</span></div><div><strong>{{ linha.auditoria.arquivos_finais_presentes }}/3</strong><span>Arquivos finais</span></div></div>{% if linha.docs_pendentes %}<p class="alert alert-warning mt-3 mb-0">Existem itens documentais pendentes neste ciclo.</p>{% else %}<p class="alert alert-success mt-3 mb-0">Conferência documental completa.</p>{% endif %}{% else %}<p class="text-muted mb-0">Auditoria documental ainda não disponível.</p>{% endif %}</div></section></div>
-    <div class="col-12"><section class="card"><div class="card-header d-flex justify-content-between"><strong>Linha do tempo</strong>{% if pode_historico %}<a href="{% url 'monitoramento:operacao_historico' inventario.pk %}">JSON paginado</a>{% endif %}</div>{% if pode_historico %}<div class="table-responsive"><table class="table mb-0"><thead><tr><th>Momento</th><th>Ciclo</th><th>Tipo</th><th>Situação</th><th>Origem</th></tr></thead><tbody>{% for evento in eventos %}<tr><td>{{ evento.observado_em|date:'d/m/Y H:i:s' }}</td><td>{{ evento.ciclo_declarado }}</td><td>{{ evento.get_tipo_display }}</td><td>{{ evento.get_situacao_display }}</td><td>{{ evento.numero_serie_snapshot }}</td></tr>{% empty %}<tr><td colspan="5" class="text-center text-muted py-4">Nenhum evento registrado.</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="card-body text-muted">Seu perfil não possui permissão para visualizar o histórico.</div>{% endif %}</section></div>
+
+  <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mb-3" role="group" aria-label="Resumo da operação">
+    <div class="col"><dl class="card card-body h-100 mb-0">
+      <dt class="small text-muted">Progresso estimado</dt><dd class="fs-4 fw-semibold mb-0">{{ linha.progresso }}</dd>
+    </dl></div>
+    <div class="col"><dl class="card card-body h-100 mb-0">
+      <dt class="small text-muted">Ciclo atual</dt><dd class="fs-4 fw-semibold mb-0">{% if linha.ciclo %}{{ linha.ciclo.numero }}{% else %}{{ linha.estado.ciclo_atual|default:'—' }}{% endif %}</dd>
+    </dl></div>
+    <div class="col"><dl class="card card-body h-100 mb-0">
+      <dt class="small text-muted">Total de peças ou previsão</dt><dd class="fs-4 fw-semibold mb-0">{{ linha.total }}</dd>
+    </dl></div>
+    <div class="col"><dl class="card card-body h-100 mb-0">
+      <dt class="small text-muted">Envio original</dt><dd class="fs-4 fw-semibold mb-0">{% if linha.envio_original %}Confirmado{% else %}Não confirmado{% endif %}</dd>
+    </dl></div>
   </div>
-</main>
+
+  <section class="card mb-3">
+    <h2 class="card-header h6 mb-0">Notebook e operação</h2>
+    <div class="card-body">
+      {% if linha.estado.emprestado %}
+        <p><strong>Equipamento emprestado.</strong> Comunicação calculada pelo recebimento da última leitura aplicada.</p>
+      {% endif %}
+      <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-2">
+        {% if not linha.estado.emprestado %}
+          <div class="col"><dl class="bg-body-tertiary rounded p-3 h-100 mb-0">
+            <dt class="small text-muted">Patrimônio</dt><dd class="mb-0 text-break">{{ linha.equipamento.patrimonio|default:'—' }}</dd>
+          </dl></div>
+          <div class="col"><dl class="bg-body-tertiary rounded p-3 h-100 mb-0">
+            <dt class="small text-muted">Número de série</dt><dd class="mb-0 text-break">{{ linha.agente.numero_serie_snapshot|default:'—' }}</dd>
+          </dl></div>
+          <div class="col"><dl class="bg-body-tertiary rounded p-3 h-100 mb-0">
+            <dt class="small text-muted">Versão do agente</dt><dd class="mb-0 text-break">{{ linha.agente.versao_agente|default:'—' }}</dd>
+          </dl></div>
+        {% endif %}
+        <div class="col"><dl class="bg-body-tertiary rounded p-3 h-100 mb-0">
+          <dt class="small text-muted">Primeira leitura</dt><dd class="mb-0">{{ linha.estado.primeira_leitura_em|date:'d/m/Y H:i:s'|default:'—' }}</dd>
+        </dl></div>
+        <div class="col"><dl class="bg-body-tertiary rounded p-3 h-100 mb-0">
+          <dt class="small text-muted">Última leitura válida</dt><dd class="mb-0">{{ linha.ultima_leitura|date:'d/m/Y H:i:s'|default:'—' }}</dd>
+        </dl></div>
+      </div>
+    </div>
+  </section>
+
+  {% for titulo, campos in secoes %}
+    <section class="card mb-3">
+      <h2 class="card-header h6 mb-0">{{ titulo }}</h2>
+      <div class="card-body">
+        {% if titulo == 'Relatórios da loja' %}
+          {% if linha.auditoria %}
+            <div class="monitor-doc-grid mb-3">
+              <div><strong>{{ linha.auditoria.relatorios_presentes }}/5</strong><span>Relatórios</span></div>
+              <div><strong>{{ linha.auditoria.pastas_presentes }}/6</strong><span>Pastas</span></div>
+              <div><strong>{{ linha.auditoria.arquivos_finais_presentes }}/3</strong><span>Arquivos finais</span></div>
+            </div>
+            {% if linha.docs_pendentes %}
+              <p class="alert alert-warning">Há itens documentais pendentes neste ciclo.</p>
+            {% else %}
+              <p class="alert alert-success">Presença documental atendida neste ciclo.</p>
+            {% endif %}
+          {% else %}
+            <p class="text-muted">Auditoria documental ainda não disponível.</p>
+          {% endif %}
+          <p class="small text-muted">A presença do arquivo pelo nome não confirma seu conteúdo ou envio.</p>
+        {% endif %}
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-2">
+          {% for rotulo, valor in campos %}
+            <div class="col"><dl class="bg-body-tertiary rounded p-3 h-100 mb-0">
+              <dt class="small text-muted">{{ rotulo }}</dt>
+              <dd class="mb-0 fw-semibold text-break">{{ valor }}</dd>
+            </dl></div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+  {% endfor %}
+
+  <section class="card">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <h2 class="h6 mb-0">Linha do tempo</h2>
+      {% if pode_historico %}<a href="{% url 'monitoramento:operacao_historico' inventario.pk %}">JSON paginado</a>{% endif %}
+    </div>
+    {% if pode_historico %}
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+          {% for evento in eventos %}
+            <li class="list-group-item px-0">
+              <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-2">
+                <time class="col text-muted" datetime="{{ evento.observado_em|date:'c' }}">{{ evento.observado_em|date:'d/m/Y H:i:s' }}</time>
+                <strong class="col">Ciclo {{ evento.ciclo_declarado }} · {{ evento.get_tipo_display }}</strong>
+                <span class="col">
+                  {% if evento.decisao_vinculo.estado_aplicado %}Vinculado e aplicado{% else %}{{ evento.get_situacao_display }}{% endif %}
+                </span>
+                <span class="col text-break">{% if evento.empresa_id == inventario.base.empresa_id %}{{ evento.numero_serie_snapshot }}{% else %}Equipamento emprestado{% endif %}</span>
+              </div>
+            </li>
+          {% empty %}
+            <li class="list-group-item text-center text-muted py-3">Nenhum evento registrado.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% else %}
+      <p class="card-body text-muted mb-0">Seu perfil não possui permissão para visualizar o histórico.</p>
+    {% endif %}
+  </section>
+</div>
 {% endblock %}

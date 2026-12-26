@@ -82,16 +82,62 @@ def mapear_dados_apresentacao(dados, *, total_planejado=None):
             'Percentual',
             padrao='—',
         ),
-        'total': _valor(
-            dados,
-            'Total de Peças',
-            'Total de peças',
-            'Total',
-            'total',
-            padrao=total_fallback,
-        ),
+        'total': next((dados[k] for k in ('Total de Peças', 'Total de peças', 'Total', 'total')
+                       if str(dados.get(k, '')).strip().isdecimal()), total_fallback),
         'carga': _resumo_carga(dados),
     }
+
+
+def secoes_detalhe(linha):
+    estado = linha['estado']
+    dados = estado.dados_atuais if estado else {}
+    auditoria = linha['auditoria']
+    relatorios = auditoria.detalhes if auditoria else dados
+    total_pdf = _valor(relatorios, 'Total de Peças', padrao='—')
+    if str(total_pdf).strip().isdecimal():
+        total_pdf = '—'
+    carga = linha['carga']
+
+    def campos(fonte, *chaves):
+        return [(chave, _valor(fonte, chave, padrao='—')) for chave in chaves]
+
+    return (
+        ('Etapas do inventário', campos(
+            dados, 'Cadastro', 'Início', 'Divergências e Não Contados',
+            'Finalização', 'Arquivo Final local', 'Arquivo do ciclo',
+            'Indicador do Collect', 'Regra OXXO',
+        )),
+        ('Contagem e equipe', campos(
+            dados, 'TAGs fechadas / mapeadas', 'Eliminadas', 'Transmissões',
+            'Coletores', 'Conferentes', 'Última transmissão',
+        )),
+        ('Relatórios da loja', [
+            *campos(relatorios, 'Ruptura Geral'),
+            ('Total de Peças (PDF)', total_pdf),
+            *campos(
+                relatorios, 'Resumo Divergências', 'Resumo Final',
+                'Top Ganhos e Perdas', 'Arquivos de outra loja', 'Outros arquivos',
+            ),
+        ]),
+        ('Validação do cadastro', campos(
+            dados, 'Verificação do cadastro', 'Cadastro × TXT', 'Sequência OXXO',
+            'Sequência importada', 'Loja importada',
+        )),
+        ('Carga dos coletores', [
+            ('Carga dos coletores', carga['status']),
+            ('Arquivos', carga['arquivos']),
+            ('MC-65', carga['mc65']),
+            ('Android', carga['android']),
+            ('Última alteração', _valor(dados, 'Carga · última alteração', padrao='—')),
+            ('Registros', _valor(dados, 'Carga · registros', padrao='—')),
+            ('Consistência', carga['consistencia']),
+            ('Atualidade', carga['atualidade']),
+            ('Geração observada', _valor(dados, 'Carga · geração observada', padrao='—')),
+            ('Vínculo operacional', _valor(dados, 'Carga · vínculo operacional', padrao='—')),
+            ('Transferência física', _valor(dados, 'Carga · transferência física', padrao='—')),
+            ('Motivo', _valor(dados, 'Carga · motivo', padrao='—')),
+        ]),
+    )
 
 
 @dataclass
