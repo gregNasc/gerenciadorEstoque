@@ -3,10 +3,11 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from estoque.forms_custodia import (
@@ -29,6 +30,9 @@ from estoque.services.termo_entrega_custodia_service import (
     TermoEntregaCustodiaService,
 )
 from estoque.services.custodia_devolucao_service import CustodiaDevolucaoService
+from integracao.exceptions import DocusignError
+from integracao.models import DocusignEnvelope, DocusignTenantConfig
+from integracao.services.docusign_service import DocusignService
 
 
 logger = logging.getLogger(__name__)
@@ -205,6 +209,15 @@ def detalhe_custodia(request, custodia_id):
         ).prefetch_related('itens__equipamento__produto', 'itens__linha_movel'),
         pk=custodia_id,
     )
+    envelope = DocusignEnvelope.objects.filter(
+        custodia=custodia,
+        tipo_documento=DocusignEnvelope.TipoDocumento.ENTREGA,
+    ).order_by('-criado_em', '-pk').first()
+    config_docusign = DocusignTenantConfig.objects.filter(
+        empresa=custodia.empresa,
+        habilitada=True,
+    ).first()
+    status_rank = DocusignService.STATUS_RANK.get(envelope.status, 0) if envelope else 0
     return render(request, 'estoque/custodias/detalhe.html', {
         'custodia': custodia,
         'devolucoes': custodia.devolucoes.select_related(
@@ -214,6 +227,11 @@ def detalhe_custodia(request, custodia_id):
             request.user,
             CustodiaAccessPolicy.MANAGE,
         ),
+        'envelope_docusign': envelope,
+        'docusign_disponivel': bool(
+            getattr(settings, 'DOCUSIGN_ENABLED', False) and config_docusign
+        ),
+        'docusign_status_rank': status_rank,
     })
 
 
@@ -249,6 +267,69 @@ def baixar_termo_entrega(request, custodia_id):
     arquivo = termo.arquivo_pdf.open('rb')
     nome = Path(termo.arquivo_pdf.name).name or f'termo-custodia-{custodia.pk}.pdf'
     return FileResponse(arquivo, as_attachment=True, filename=nome)
+
+
+@login_required
+def enviar_termo_assinatura(request, custodia_id):
+    CustodiaAccessPolicy.exigir(request.user, CustodiaAccessPolicy.MANAGE)
+    if request.method != 'POST':
+        return redirect('estoque:detalhe_custodia', custodia_id=custodia_id)
+    custodia = get_object_or_404(
+        CustodiaAccessPolicy.custodias(
+            request.user, action=CustodiaAccessPolicy.MANAGE,
+        ).select_related('termo_entrega'),
+        pk=custodia_id,
+    )
+    if custodia.tipo_assinatura != Custodia.TipoAssinatura.ELETRONICA:
+        messages.error(request, 'Esta Custódia foi definida para assinatura presencial.')
+        return redirect('estoque:detalhe_custodia', custodia_id=custodia_id)
+    if not getattr(settings, 'DOCUSIGN_ENABLED', False):
+        messages.error(request, 'A assinatura eletrônica ainda não está habilitada no ambiente.')
+        return redirect('estoque:detalhe_custodia', custodia_id=custodia_id)
+    termo = get_object_or_404(TermoEntregaCustodia, custodia=custodia)
+    try:
+        envelope = DocusignService.enviar_termo(
+            termo=termo, usuario=request.user,
+        )
+    except (DocusignError, ValidationError) as exc:
+        logger.exception('Falha ao enviar o termo da Custódia %s para assinatura.', custodia.pk)
+        messages.error(request, f'O termo não foi enviado: {exc}')
+    else:
+        messages.success(
+            request,
+            f'Termo enviado para assinatura. Situação: {envelope.get_status_display()}.',
+        )
+    return redirect('estoque:detalhe_custodia', custodia_id=custodia_id)
+
+
+def _arquivo_docusign(request, custodia_id, campo, nome):
+    CustodiaAccessPolicy.exigir(request.user, CustodiaAccessPolicy.VIEW)
+    custodia = get_object_or_404(
+        CustodiaAccessPolicy.custodias(request.user), pk=custodia_id,
+    )
+    envelope = get_object_or_404(
+        DocusignEnvelope,
+        custodia=custodia,
+        tipo_documento=DocusignEnvelope.TipoDocumento.ENTREGA,
+    )
+    arquivo = getattr(envelope, campo)
+    if not arquivo:
+        raise Http404('O documento ainda não está disponível.')
+    return FileResponse(arquivo.open('rb'), as_attachment=True, filename=nome)
+
+
+@login_required
+def baixar_termo_assinado(request, custodia_id):
+    return _arquivo_docusign(
+        request, custodia_id, 'pdf_assinado', f'termo-assinado-{custodia_id}.pdf',
+    )
+
+
+@login_required
+def baixar_certificado_assinatura(request, custodia_id):
+    return _arquivo_docusign(
+        request, custodia_id, 'certificado', f'certificado-assinatura-{custodia_id}.pdf',
+    )
 
 
 @login_required

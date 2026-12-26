@@ -80,6 +80,15 @@ class CustodiaNotificacaoR2LTests(TestCase):
         cls.colaborador.email = 'colaborador@example.com'
         cls.colaborador.telefone = '+5511999990000'
         cls.colaborador.save()
+        cls.custodia.tipo_assinatura = Custodia.TipoAssinatura.ELETRONICA
+        cls.custodia.custodiante_email = 'colaborador@example.com'
+        cls.custodia.responsavel_entrega_nome = 'Responsável pela entrega'
+        cls.custodia.responsavel_entrega_email = 'entrega@example.com'
+        cls.custodia.testemunha_1_nome = 'Pessoa do RH'
+        cls.custodia.testemunha_1_email = 'rh@example.com'
+        cls.custodia.testemunha_2_nome = 'Segunda testemunha'
+        cls.custodia.testemunha_2_email = 'testemunha@example.com'
+        cls.custodia.save()
         cls.item = ItemCustodia.objects.create(
             custodia=cls.custodia,
             equipamento=cls.equipamento,

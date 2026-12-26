@@ -189,6 +189,8 @@ class CustodiaInterfaceR2MTests(TestCase):
             'empresa_contratada': 'AJN Serviços',
             'cnpj_contratada': '',
             'responsavel_entrega_nome': 'Admin Custódia',
+            'responsavel_entrega_email': 'admin.custodia@example.com',
+            'tipo_assinatura': Custodia.TipoAssinatura.PRESENCIAL,
             'testemunha_1_nome': 'Testemunha RH',
             'testemunha_1_cpf': '111.222.333-44',
             'testemunha_1_email': 'rh@example.com',
@@ -226,6 +228,26 @@ class CustodiaInterfaceR2MTests(TestCase):
             custodia.itens.filter(equipamento=equipamento_administrativo).exists()
         )
         self.assertTrue(hasattr(custodia, 'termo_entrega'))
+        itens_termo = custodia.termo_entrega.dados_snapshot['itens']
+        self.assertEqual(len(itens_termo), 2)
+        self.assertEqual(
+            {
+                (item['descricao'], item['patrimonio'], item['numero_serie'])
+                for item in itens_termo
+            },
+            {
+                (
+                    self.produto.descricao.upper(),
+                    self.equipamento.patrimonio,
+                    self.equipamento.numero_serie,
+                ),
+                (
+                    self.produto.descricao.upper(),
+                    equipamento_administrativo.patrimonio,
+                    equipamento_administrativo.numero_serie,
+                ),
+            },
+        )
         self.equipamento.refresh_from_db()
         equipamento_administrativo.refresh_from_db()
         self.assertEqual(self.equipamento.responsavel, self.colaborador_sem_login.nome)
@@ -256,6 +278,36 @@ class CustodiaInterfaceR2MTests(TestCase):
             equipamento=equipamento_administrativo,
             detalhes__origem='CUSTODIA',
         ).exists())
+
+    def test_assinatura_eletronica_exige_emails_dos_quatro_participantes(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(reverse('estoque:criar_custodia'), {
+            'empresa': self.empresa.pk,
+            'base': self.base.pk,
+            'colaborador': self.colaborador_sem_login.pk,
+            'data_entrega': '2026-10-15',
+            'condicao_geral': Custodia.CondicaoGeral.BOM,
+            'modalidade_custodiante': Custodia.ModalidadeCustodiante.COLABORADOR,
+            'tipo_assinatura': Custodia.TipoAssinatura.ELETRONICA,
+            'custodiante_cpf': '123.456.789-00',
+            'custodiante_identificacao': 'MAT-1',
+            'custodiante_funcao_atividade': 'Operação',
+            'custodiante_email': '',
+            'responsavel_entrega_nome': 'Responsável',
+            'responsavel_entrega_email': '',
+            'testemunha_1_nome': 'Testemunha 1',
+            'testemunha_1_cpf': '111.222.333-44',
+            'testemunha_1_email': '',
+            'testemunha_2_nome': 'Testemunha 2',
+            'testemunha_2_cpf': '555.666.777-88',
+            'testemunha_2_email': '',
+            'equipamentos': [self.equipamento.pk],
+        })
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, 'Informe o e-mail do custodiante.')
+        self.assertContains(resposta, 'Informe o e-mail do responsável pela entrega.')
+        self.assertContains(resposta, 'Informe o e-mail da primeira testemunha.')
+        self.assertContains(resposta, 'Informe o e-mail da segunda testemunha.')
 
     def test_admin_nao_configura_catalogo_restrito_ao_superadmin(self):
         capacidade = CapacidadeCatalogoProdutoEmpresa.objects.get(
@@ -307,8 +359,22 @@ class CustodiaInterfaceR2MTests(TestCase):
         self.assertContains(resposta, 'id="custodia-filtro-categoria"', html=False)
         self.assertContains(resposta, 'id="custodia-filtro-equipamento"', html=False)
         self.assertContains(resposta, 'data-categoria="Notebook"', html=False)
+        self.assertContains(resposta, 'data-descricao=', html=False)
         self.assertContains(resposta, 'data-patrimonio="PAT-CUSTODIA-UI"', html=False)
         self.assertContains(resposta, 'data-numero-serie="SERIE-CUSTODIA-UI"', html=False)
+        self.assertContains(
+            resposta,
+            'id="custodia-equipamentos-disponiveis"',
+            html=False,
+        )
+        self.assertContains(
+            resposta,
+            'id="custodia-itens-selecionados"',
+            html=False,
+        )
+        self.assertContains(resposta, 'Descrição do equipamento')
+        self.assertContains(resposta, 'Patrimônio')
+        self.assertContains(resposta, 'Número de série')
         self.assertContains(resposta, 'Empresa responsável pelos ativos')
         self.assertContains(resposta, '>OU<', html=False, count=1)
         self.assertContains(resposta, 'Digite o nome da empresa')

@@ -13,23 +13,10 @@ class DocusignEnvelopeMapper:
     @classmethod
     def build(cls, *, termo, config, idempotency_key):
         custodia = cls._custodia(termo)
-        # Releia a pessoa no momento do envio. Termos e Custódias podem estar
-        # em cache em processos longos, mas nome/e-mail precisam refletir a
-        # configuração vigente quando o envelope é criado.
-        colaborador = type(custodia.colaborador).objects.get(
-            pk=custodia.colaborador_id,
+        snapshot = termo.dados_snapshot
+        recipients, participants = cls._recipients(
+            termo=termo, snapshot=snapshot, config=config,
         )
-        email_custodiante = (
-            getattr(custodia, 'custodiante_email', '') or colaborador.email
-        ).strip().lower()
-        if not email_custodiante:
-            raise DocusignConfigurationError(
-                'O custodiante precisa ter e-mail para assinar.'
-            )
-        if not config.email_testemunha_rh:
-            raise DocusignConfigurationError(
-                'O e-mail da testemunha de RH não foi configurado para a empresa.'
-            )
         with termo.arquivo_pdf.open('rb') as source:
             encoded_document = base64.b64encode(source.read()).decode('ascii')
         is_delivery = isinstance(termo, TermoEntregaCustodia)
@@ -44,8 +31,8 @@ class DocusignEnvelopeMapper:
         payload = {
             'emailSubject': f'{document_label} de ativos em custódia',
             'emailBlurb': (
-                'Revise e assine o termo de ativos em custódia. '
-                'Após a assinatura do colaborador, o RH participará como testemunha.'
+                'Revise e assine o termo de ativos em custódia. O documento '
+                'seguirá, em ordem, para todas as partes informadas no termo.'
             ),
             'documents': [{
                 'documentBase64': encoded_document,
@@ -53,37 +40,7 @@ class DocusignEnvelopeMapper:
                 'fileExtension': 'pdf',
                 'documentId': '1',
             }],
-            'recipients': {
-                'signers': [{
-                    'email': email_custodiante,
-                    'name': colaborador.nome,
-                    'recipientId': '1',
-                    'routingOrder': '1',
-                    'tabs': {
-                        'signHereTabs': [{
-                            'anchorString': 'CUSTODIANTE',
-                            'anchorUnits': 'pixels',
-                            'anchorXOffset': '5',
-                            'anchorYOffset': '18',
-                        }],
-                    },
-                }],
-                'witnesses': [{
-                    'email': config.email_testemunha_rh,
-                    'name': config.nome_testemunha_rh,
-                    'recipientId': '2',
-                    'routingOrder': '2',
-                    'witnessFor': '1',
-                    'tabs': {
-                        'signHereTabs': [{
-                            'anchorString': 'DEPARTAMENTO PESSOAL',
-                            'anchorUnits': 'pixels',
-                            'anchorXOffset': '5',
-                            'anchorYOffset': '18',
-                        }],
-                    },
-                }],
-            },
+            'recipients': recipients,
             'customFields': {
                 'textCustomFields': [
                     {'name': 'idempotency_key', 'value': idempotency_key},
@@ -108,21 +65,60 @@ class DocusignEnvelopeMapper:
             },
             'status': 'sent',
         }
-        participants = [
-            {
-                'role': 'SIGNATARIO',
-                'name': colaborador.nome,
-                'email': email_custodiante,
-                'routing_order': 1,
-            },
-            {
-                'role': 'TESTEMUNHA_RH',
-                'name': config.nome_testemunha_rh,
-                'email': config.email_testemunha_rh,
-                'routing_order': 2,
-            },
-        ]
         return payload, participants
+
+    @classmethod
+    def _recipients(cls, *, termo, snapshot, config):
+        colaborador = snapshot.get('colaborador') or {}
+        if isinstance(termo, TermoEntregaCustodia):
+            responsavel = snapshot.get('responsavel_entrega') or {}
+            responsavel_anchor = 'RESPONSÁVEL PELA ENTREGA'
+        else:
+            responsavel = snapshot.get('responsavel_recebimento') or {}
+            responsavel_anchor = 'RESPONSÁVEL PELO RECEBIMENTO'
+        testemunhas = list(snapshot.get('testemunhas') or [])
+        while len(testemunhas) < 2:
+            testemunhas.append({})
+        if not testemunhas[0].get('email') and config.email_testemunha_rh:
+            testemunhas[0] = {
+                **testemunhas[0],
+                'nome': testemunhas[0].get('nome') or config.nome_testemunha_rh,
+                'email': config.email_testemunha_rh,
+            }
+        pessoas = [
+            ('CUSTODIANTE', colaborador, 'CUSTODIANTE'),
+            ('RESPONSAVEL', responsavel, responsavel_anchor),
+            ('TESTEMUNHA_1', testemunhas[0], 'DEPARTAMENTO PESSOAL'),
+            ('TESTEMUNHA_2', testemunhas[1], 'TESTEMUNHA 2'),
+        ]
+        for papel, pessoa, _anchor in pessoas:
+            if not (pessoa.get('nome') or '').strip() or not (pessoa.get('email') or '').strip():
+                raise DocusignConfigurationError(
+                    f'Nome e e-mail são obrigatórios para {papel.lower().replace("_", " ")}.'
+                )
+        signers = []
+        participants = []
+        for index, (papel, pessoa, anchor) in enumerate(pessoas, start=1):
+            recipient = {
+                'email': pessoa['email'].strip().lower(),
+                'name': pessoa['nome'].strip(),
+                'recipientId': str(index),
+                'routingOrder': str(index),
+                'tabs': {'signHereTabs': [{
+                    'anchorString': anchor,
+                    'anchorUnits': 'pixels',
+                    'anchorXOffset': '5',
+                    'anchorYOffset': '18',
+                }]},
+            }
+            signers.append(recipient)
+            participants.append({
+                'role': papel,
+                'name': recipient['name'],
+                'email': recipient['email'],
+                'routing_order': index,
+            })
+        return {'signers': signers}, participants
 
     @staticmethod
     def _custodia(termo):

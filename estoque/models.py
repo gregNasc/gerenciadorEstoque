@@ -728,6 +728,10 @@ class VinculoBaseLocalFisico(models.Model):
 
 
 class Custodia(models.Model):
+    class TipoAssinatura(models.TextChoices):
+        PRESENCIAL = 'PRESENCIAL', 'Assinatura presencial'
+        ELETRONICA = 'ELETRONICA', 'Assinatura eletrônica'
+
     class ModalidadeCustodiante(models.TextChoices):
         COLABORADOR = 'COLABORADOR', 'Colaborador'
         PRESTADOR = 'PRESTADOR', 'Prestador de serviços'
@@ -792,6 +796,12 @@ class Custodia(models.Model):
         choices=ModalidadeCustodiante.choices,
         default=ModalidadeCustodiante.COLABORADOR,
     )
+    tipo_assinatura = models.CharField(
+        'Forma de assinatura',
+        max_length=20,
+        choices=TipoAssinatura.choices,
+        default=TipoAssinatura.PRESENCIAL,
+    )
     razao_social_responsavel = models.CharField(max_length=200, blank=True, default='')
     cnpj_responsavel = models.CharField(max_length=20, blank=True, default='')
     custodiante_cpf = models.CharField('CPF do custodiante', max_length=20, blank=True, default='')
@@ -805,6 +815,9 @@ class Custodia(models.Model):
     empresa_contratada = models.CharField(max_length=200, blank=True, default='')
     cnpj_contratada = models.CharField(max_length=20, blank=True, default='')
     responsavel_entrega_nome = models.CharField(max_length=200, blank=True, default='')
+    responsavel_entrega_email = models.EmailField(
+        'E-mail do responsável pela entrega', blank=True, default='',
+    )
     testemunha_1_nome = models.CharField(max_length=200, blank=True, default='')
     testemunha_1_cpf = models.CharField(max_length=20, blank=True, default='')
     testemunha_1_email = models.EmailField(blank=True, default='')
@@ -841,6 +854,10 @@ class Custodia(models.Model):
                 ),
                 name='custodia_condicao_geral_valida',
             ),
+            models.CheckConstraint(
+                condition=Q(tipo_assinatura__in=('PRESENCIAL', 'ELETRONICA')),
+                name='custodia_tipo_assinatura_valido',
+            ),
         ]
         indexes = [
             models.Index(
@@ -876,6 +893,19 @@ class Custodia(models.Model):
                 )
         if self.registrado_por_id and not self.registrado_por.is_active:
             errors['registrado_por'] = 'O responsável pelo registro deve estar ativo.'
+        if self.tipo_assinatura == self.TipoAssinatura.ELETRONICA:
+            obrigatorios = {
+                'custodiante_email': 'Informe o e-mail do custodiante para a assinatura eletrônica.',
+                'responsavel_entrega_nome': 'Informe o responsável pela entrega.',
+                'responsavel_entrega_email': 'Informe o e-mail do responsável pela entrega.',
+                'testemunha_1_nome': 'Informe a primeira testemunha.',
+                'testemunha_1_email': 'Informe o e-mail da primeira testemunha.',
+                'testemunha_2_nome': 'Informe a segunda testemunha.',
+                'testemunha_2_email': 'Informe o e-mail da segunda testemunha.',
+            }
+            for campo, mensagem in obrigatorios.items():
+                if not (getattr(self, campo, '') or '').strip():
+                    errors[campo] = mensagem
         if self.pk and self.status in self.STATUS_VIGENTES:
             itens = ItemCustodia.objects.filter(custodia_id=self.pk)
             equipamentos = itens.exclude(equipamento_id=None).values('equipamento_id')
@@ -930,7 +960,8 @@ class Custodia(models.Model):
                 'custodiante_cpf', 'custodiante_identificacao',
                 'custodiante_funcao_atividade', 'custodiante_email',
                 'empresa_contratada', 'cnpj_contratada',
-                'responsavel_entrega_nome', 'testemunha_1_nome',
+                'responsavel_entrega_nome', 'responsavel_entrega_email',
+                'testemunha_1_nome',
                 'testemunha_1_cpf', 'testemunha_1_email', 'testemunha_2_nome',
                 'testemunha_2_cpf', 'testemunha_2_email',
             ):

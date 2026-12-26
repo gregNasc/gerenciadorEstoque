@@ -54,6 +54,9 @@ class BaseScopedSelectMultiple(forms.SelectMultiple):
                 )
                 option['attrs'].update({
                     'data-categoria': categoria,
+                    'data-descricao': (getattr(produto, 'descricao', '') or '').strip(),
+                    'data-modelo': (getattr(produto, 'modelo', '') or '').strip(),
+                    'data-codigo': (instance.codigo or '').strip(),
                     'data-patrimonio': patrimonio,
                     'data-numero-serie': numero_serie,
                     'data-pesquisa': ' '.join(str(valor) for valor in termos if valor),
@@ -163,13 +166,13 @@ class CustodiaForm(forms.ModelForm):
         model = Custodia
         fields = (
             'empresa', 'base', 'colaborador', 'modalidade_custodiante',
-            'local_fisico_livre', 'data_entrega',
+            'local_fisico_livre', 'data_entrega', 'tipo_assinatura',
             'condicao_geral',
             'razao_social_responsavel', 'cnpj_responsavel',
             'custodiante_cpf', 'custodiante_identificacao',
             'custodiante_funcao_atividade', 'custodiante_email',
             'empresa_contratada', 'cnpj_contratada',
-            'responsavel_entrega_nome',
+            'responsavel_entrega_nome', 'responsavel_entrega_email',
             'testemunha_1_nome', 'testemunha_1_cpf', 'testemunha_1_email',
             'testemunha_2_nome', 'testemunha_2_cpf', 'testemunha_2_email',
             'observacao',
@@ -238,12 +241,12 @@ class CustodiaForm(forms.ModelForm):
             'responsavel_entrega_nome',
             actor.get_full_name().strip() or actor.get_username(),
         )
+        self.initial.setdefault('responsavel_entrega_email', actor.email or '')
         for nome in (
             'custodiante_cpf',
             'custodiante_identificacao', 'custodiante_funcao_atividade',
-            'custodiante_email', 'responsavel_entrega_nome',
-            'testemunha_1_nome', 'testemunha_1_cpf', 'testemunha_1_email',
-            'testemunha_2_nome', 'testemunha_2_cpf', 'testemunha_2_email',
+            'responsavel_entrega_nome', 'testemunha_1_nome',
+            'testemunha_1_cpf', 'testemunha_2_nome', 'testemunha_2_cpf',
         ):
             self.fields[nome].required = True
         self.fields['empresa'].label = 'Empresa responsável pelos ativos'
@@ -257,6 +260,7 @@ class CustodiaForm(forms.ModelForm):
             'cnpj_contratada': 'CNPJ da contratada',
             'local_fisico_livre': 'Local físico',
             'responsavel_entrega_nome': 'Responsável pela entrega',
+            'responsavel_entrega_email': 'E-mail do responsável pela entrega',
             'testemunha_1_nome': 'Nome', 'testemunha_1_cpf': 'CPF',
             'testemunha_1_email': 'E-mail', 'testemunha_2_nome': 'Nome',
             'testemunha_2_cpf': 'CPF', 'testemunha_2_email': 'E-mail',
@@ -275,6 +279,16 @@ class CustodiaForm(forms.ModelForm):
         colaborador = cleaned.get('colaborador')
         equipamentos = cleaned.get('equipamentos')
         linhas = cleaned.get('linhas_moveis')
+        if cleaned.get('tipo_assinatura') == Custodia.TipoAssinatura.ELETRONICA:
+            campos_assinatura = {
+                'custodiante_email': 'Informe o e-mail do custodiante.',
+                'responsavel_entrega_email': 'Informe o e-mail do responsável pela entrega.',
+                'testemunha_1_email': 'Informe o e-mail da primeira testemunha.',
+                'testemunha_2_email': 'Informe o e-mail da segunda testemunha.',
+            }
+            for campo, mensagem in campos_assinatura.items():
+                if not (cleaned.get(campo) or '').strip():
+                    self.add_error(campo, mensagem)
         if not equipamentos and not linhas:
             raise ValidationError('Selecione ao menos um equipamento ou chip/linha móvel.')
         if empresa and not CustodiaAccessPolicy.empresas(

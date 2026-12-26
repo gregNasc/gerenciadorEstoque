@@ -29,11 +29,19 @@
     <section class="card border-0 shadow-sm">
       <div class="card-header bg-white"><h2 class="h5 mb-1">2. {% trans "Pessoa responsável e dados do documento" %}</h2><p class="small text-secondary mb-0">{% trans "Escolha a modalidade. Os dados abaixo serão impressos no termo." %}</p></div>
       <div class="card-body"><div class="row g-3">
+        <div class="col-12">
+          <div class="border rounded p-3 bg-light">
+            <label class="form-label fw-semibold" for="{{ form.tipo_assinatura.id_for_label }}">{{ form.tipo_assinatura.label }}</label>
+            {{ form.tipo_assinatura }}
+            {% for error in form.tipo_assinatura.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            <div class="small text-secondary mt-2" id="custodia-aviso-assinatura-eletronica">{% trans "Na assinatura eletrônica, o termo será enviado somente após a revisão de um Administrador. Os quatro participantes precisam ter e-mail." %}</div>
+          </div>
+        </div>
         {% for field in form %}{% if field.name == 'modalidade_custodiante' or field.name == 'colaborador' or field.name == 'custodiante_cpf' or field.name == 'custodiante_identificacao' or field.name == 'custodiante_funcao_atividade' or field.name == 'custodiante_email' %}
         <div class="col-md-6"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
         {% endif %}{% endfor %}
         <div class="col-12"><hr class="my-1"></div>
-        {% for field in form %}{% if field.name == 'razao_social_responsavel' or field.name == 'cnpj_responsavel' or field.name == 'responsavel_entrega_nome' %}
+        {% for field in form %}{% if field.name == 'razao_social_responsavel' or field.name == 'cnpj_responsavel' or field.name == 'responsavel_entrega_nome' or field.name == 'responsavel_entrega_email' %}
         <div class="col-md-6"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
         {% endif %}{% endfor %}
         <div class="col-12"><div id="dados-prestador" class="row g-3 border rounded p-3 bg-light d-none">
@@ -54,7 +62,50 @@
           <label class="form-label" for="custodia-filtro-equipamento">{% trans "Equipamento" %}</label>
           <input class="form-control" type="search" id="custodia-filtro-equipamento" placeholder="{% trans 'Nome, modelo, patrimônio ou número de série' %}">
         </div>
-        {% for field in form %}{% if field.name == 'equipamentos' or field.name == 'linhas_moveis' %}<div class="col-lg-6"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endif %}{% endfor %}
+        <div class="col-12">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div>
+              <label class="form-label fw-semibold mb-0" for="{{ form.equipamentos.id_for_label }}">{{ form.equipamentos.label }}</label>
+              <div class="small text-secondary">{% trans "Marque os equipamentos que serão entregues. Confira patrimônio e série antes de continuar." %}</div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <span class="badge rounded-pill text-bg-primary" id="custodia-total-selecionados">0 {% trans "selecionados" %}</span>
+              <button class="btn btn-sm btn-outline-primary" type="button" id="custodia-selecionar-visiveis">{% trans "Selecionar visíveis" %}</button>
+              <button class="btn btn-sm btn-outline-secondary" type="button" id="custodia-limpar-equipamentos">{% trans "Limpar seleção" %}</button>
+            </div>
+          </div>
+          <div class="d-none" aria-hidden="true">{{ form.equipamentos }}</div>
+          {% for error in form.equipamentos.errors %}<div class="text-danger small mb-2">{{ error }}</div>{% endfor %}
+          <div class="table-responsive border rounded custodia-tabela-ativos">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light position-sticky top-0">
+                <tr>
+                  <th class="text-center" style="width: 72px">{% trans "Selecionar" %}</th>
+                  <th>{% trans "Descrição do equipamento" %}</th>
+                  <th style="min-width: 170px">{% trans "Patrimônio" %}</th>
+                  <th style="min-width: 190px">{% trans "Número de série" %}</th>
+                </tr>
+              </thead>
+              <tbody id="custodia-equipamentos-disponiveis"></tbody>
+            </table>
+          </div>
+          {% if form.equipamentos.help_text %}<div class="form-text">{{ form.equipamentos.help_text }}</div>{% endif %}
+        </div>
+        <div class="col-12">
+          <div class="border rounded bg-light p-3" id="custodia-resumo-selecao" aria-live="polite">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <i class="bi bi-clipboard-check text-primary"></i>
+              <strong>{% trans "Itens que serão entregues" %}</strong>
+            </div>
+            <div class="small text-secondary" id="custodia-resumo-vazio">{% trans "Nenhum equipamento ou linha móvel foi selecionado." %}</div>
+            <div class="vstack gap-2" id="custodia-itens-selecionados"></div>
+          </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="{{ form.linhas_moveis.id_for_label }}">{{ form.linhas_moveis.label }}</label>
+          {{ form.linhas_moveis }}
+          {% for error in form.linhas_moveis.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
         <div id="custodia-sem-equipamentos" class="col-12 alert alert-warning d-none mb-0">{% trans "Nenhum equipamento disponível foi encontrado nesta Base. Equipamentos vinculados a outra Custódia não aparecem." %}</div>
         <div class="col-12"><div id="complementos-itens" class="vstack gap-2"></div></div>
         <div class="col-12"><label class="form-label" for="{{ form.observacao.id_for_label }}">{{ form.observacao.label }}</label>{{ form.observacao }}{% for error in form.observacao.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
@@ -72,6 +123,13 @@
     <div class="card border-0 shadow-sm"><div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3"><div class="small text-secondary"><i class="bi bi-shield-check me-2"></i>{% trans "Revise os dados. Ao confirmar, a Custódia será ativada e o termo completo será gerado para impressão." %}</div><div class="d-flex gap-2"><a class="btn btn-light border" href="{% url 'estoque:lista_custodias' %}">{% trans "Cancelar" %}</a><button class="btn btn-primary" type="submit"><i class="bi bi-check2-circle me-1"></i>{% trans "Ativar e gerar termo" %}</button></div></div></div>
   </form>
 </div>
+<style>
+  .custodia-tabela-ativos { max-height: 420px; overflow-y: auto; }
+  .custodia-tabela-ativos thead { z-index: 2; }
+  .custodia-ativo-selecionado > td { background: #eef4fb; }
+  .custodia-identificacao { font-variant-numeric: tabular-nums; }
+  .custodia-resumo-item { border-left: 4px solid #173b6c !important; }
+</style>
 {{ complementos_itens_post|json_script:"complementos-itens-post" }}
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -79,6 +137,8 @@ document.addEventListener('DOMContentLoaded', function () {
   const base = document.getElementById('id_base');
   const colaborador = document.getElementById('id_colaborador');
   const modalidade = document.getElementById('id_modalidade_custodiante');
+  const tipoAssinatura = document.getElementById('id_tipo_assinatura');
+  const avisoAssinatura = document.getElementById('custodia-aviso-assinatura-eletronica');
   const empresaLivre = document.getElementById('id_empresa_contratada');
   const equipamentos = document.getElementById('id_equipamentos');
   const linhas = document.getElementById('id_linhas_moveis');
@@ -86,8 +146,15 @@ document.addEventListener('DOMContentLoaded', function () {
   const filtroEquipamento = document.getElementById('custodia-filtro-equipamento');
   const aviso = document.getElementById('custodia-sem-equipamentos');
   const complementos = document.getElementById('complementos-itens');
+  const tabelaEquipamentos = document.getElementById('custodia-equipamentos-disponiveis');
+  const totalSelecionados = document.getElementById('custodia-total-selecionados');
+  const itensSelecionados = document.getElementById('custodia-itens-selecionados');
+  const resumoVazio = document.getElementById('custodia-resumo-vazio');
+  const selecionarVisiveis = document.getElementById('custodia-selecionar-visiveis');
+  const limparEquipamentos = document.getElementById('custodia-limpar-equipamentos');
   const complementosPost = JSON.parse(document.getElementById('complementos-itens-post')?.textContent || '{}');
   function normalizar(valor) { return (valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase(); }
+  function valorOuNaoInformado(valor) { return valor || '{% trans "Não informado" %}'; }
   function pertenceAoEscopo(option) {
     const baseId = base ? base.value : ''; const empresaId = empresa ? empresa.value : '';
     return Boolean(baseId) && option.dataset.baseId === baseId && (!empresaId || option.dataset.empresaId === empresaId);
@@ -120,7 +187,71 @@ document.addEventListener('DOMContentLoaded', function () {
       option.disabled = !noEscopo; if (!noEscopo) option.selected = false;
       option.hidden = !noEscopo || (!corresponde && !option.selected); if (noEscopo && (corresponde || option.selected)) visiveis += 1;
     });
-    const baseId = base ? base.value : ''; if (aviso) aviso.classList.toggle('d-none', !baseId || visiveis > 0); return visiveis;
+    const baseId = base ? base.value : ''; if (aviso) aviso.classList.toggle('d-none', !baseId || visiveis > 0);
+    renderizarTabelaEquipamentos(); return visiveis;
+  }
+  function opcoesEquipamentosVisiveis() {
+    if (!equipamentos) return [];
+    return Array.from(equipamentos.options).filter(option => !option.hidden && !option.disabled);
+  }
+  function adicionarTexto(elemento, texto, classe) {
+    const linha = document.createElement('div');
+    if (classe) linha.className = classe;
+    linha.textContent = texto;
+    elemento.appendChild(linha);
+    return linha;
+  }
+  function renderizarTabelaEquipamentos() {
+    if (!tabelaEquipamentos || !equipamentos) return;
+    tabelaEquipamentos.innerHTML = '';
+    const opcoes = opcoesEquipamentosVisiveis();
+    opcoes.forEach(option => {
+      const linha = document.createElement('tr');
+      linha.classList.toggle('custodia-ativo-selecionado', option.selected);
+      const selecionar = document.createElement('td'); selecionar.className = 'text-center';
+      const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.className = 'form-check-input'; checkbox.checked = option.selected;
+      checkbox.setAttribute('aria-label', `{% trans "Selecionar" %} ${option.dataset.descricao || option.textContent.trim()}`);
+      checkbox.addEventListener('change', () => {
+        option.selected = checkbox.checked;
+        linha.classList.toggle('custodia-ativo-selecionado', option.selected);
+        atualizarResumoSelecionados(); atualizarComplementos();
+      });
+      selecionar.appendChild(checkbox);
+      const descricao = document.createElement('td');
+      adicionarTexto(descricao, option.dataset.descricao || option.textContent.trim(), 'fw-semibold');
+      const detalhes = [option.dataset.categoria, option.dataset.modelo].filter(Boolean).join(' · ');
+      if (detalhes) adicionarTexto(descricao, detalhes, 'small text-secondary');
+      const patrimonio = document.createElement('td'); patrimonio.className = 'custodia-identificacao'; patrimonio.textContent = valorOuNaoInformado(option.dataset.patrimonio);
+      const serie = document.createElement('td'); serie.className = 'custodia-identificacao'; serie.textContent = valorOuNaoInformado(option.dataset.numeroSerie);
+      linha.append(selecionar, descricao, patrimonio, serie); tabelaEquipamentos.appendChild(linha);
+    });
+    if (!opcoes.length) {
+      const linha = document.createElement('tr'); const celula = document.createElement('td'); celula.colSpan = 4; celula.className = 'text-center text-secondary py-4';
+      celula.textContent = base?.value ? '{% trans "Nenhum equipamento corresponde aos filtros informados." %}' : '{% trans "Selecione uma Base para listar os equipamentos." %}';
+      linha.appendChild(celula); tabelaEquipamentos.appendChild(linha);
+    }
+    if (selecionarVisiveis) selecionarVisiveis.disabled = !opcoes.length;
+  }
+  function atualizarResumoSelecionados() {
+    if (!itensSelecionados) return;
+    itensSelecionados.innerHTML = '';
+    const equipamentosSelecionados = equipamentos ? Array.from(equipamentos.selectedOptions) : [];
+    const linhasSelecionadas = linhas ? Array.from(linhas.selectedOptions) : [];
+    [...equipamentosSelecionados.map(option => [option, 'equipamento']), ...linhasSelecionadas.map(option => [option, 'linha'])].forEach(([option, tipo]) => {
+      const bloco = document.createElement('div'); bloco.className = 'custodia-resumo-item border rounded bg-white p-2';
+      if (tipo === 'equipamento') {
+        adicionarTexto(bloco, option.dataset.descricao || option.textContent.trim(), 'fw-semibold');
+        adicionarTexto(bloco, `${option.dataset.categoria || '{% trans "Equipamento" %}'}${option.dataset.modelo ? ' · ' + option.dataset.modelo : ''}`, 'small text-secondary');
+        adicionarTexto(bloco, `{% trans "Patrimônio" %}: ${valorOuNaoInformado(option.dataset.patrimonio)} · {% trans "Série" %}: ${valorOuNaoInformado(option.dataset.numeroSerie)}`, 'small custodia-identificacao');
+      } else {
+        adicionarTexto(bloco, option.textContent.trim(), 'fw-semibold');
+        adicionarTexto(bloco, '{% trans "Chip / linha móvel" %}', 'small text-secondary');
+      }
+      itensSelecionados.appendChild(bloco);
+    });
+    const quantidade = equipamentosSelecionados.length + linhasSelecionadas.length;
+    if (totalSelecionados) totalSelecionados.textContent = `${quantidade} ${quantidade === 1 ? '{% trans "selecionado" %}' : '{% trans "selecionados" %}'}`;
+    resumoVazio?.classList.toggle('d-none', quantidade > 0);
   }
   function atualizarComplementos() {
     if (!complementos) return;
@@ -140,10 +271,14 @@ document.addEventListener('DOMContentLoaded', function () {
         bloco.append(input); complementos.appendChild(bloco);
       });
     });
+    atualizarResumoSelecionados();
   }
   function atualizarAtivos() { atualizarCategorias(); filtrarEquipamentos(); filtrar(linhas, false); atualizarComplementos(); }
   function atualizarModalidade() {
     const prestador = modalidade && modalidade.value === 'PRESTADOR'; document.getElementById('dados-prestador')?.classList.toggle('d-none', !prestador);
+  }
+  function atualizarAssinatura() {
+    avisoAssinatura?.classList.toggle('d-none', tipoAssinatura?.value !== 'ELETRONICA');
   }
   function preencherCustodiante() {
     const option = colaborador?.selectedOptions[0]; if (!option || !option.value) return;
@@ -154,8 +289,10 @@ document.addEventListener('DOMContentLoaded', function () {
   empresaLivre?.addEventListener('input', () => { if (empresaLivre.value && empresa) empresa.value = ''; atualizarAtivos(); });
   filtroCategoria?.addEventListener('change', filtrarEquipamentos); filtroEquipamento?.addEventListener('input', filtrarEquipamentos);
   equipamentos?.addEventListener('change', atualizarComplementos); linhas?.addEventListener('change', atualizarComplementos);
-  modalidade?.addEventListener('change', atualizarModalidade); colaborador?.addEventListener('change', preencherCustodiante);
-  atualizarAtivos(); atualizarModalidade(); preencherCustodiante(); preencherEmpresa();
+  selecionarVisiveis?.addEventListener('click', () => { opcoesEquipamentosVisiveis().forEach(option => option.selected = true); renderizarTabelaEquipamentos(); atualizarComplementos(); });
+  limparEquipamentos?.addEventListener('click', () => { Array.from(equipamentos?.options || []).forEach(option => option.selected = false); renderizarTabelaEquipamentos(); atualizarComplementos(); });
+  modalidade?.addEventListener('change', atualizarModalidade); tipoAssinatura?.addEventListener('change', atualizarAssinatura); colaborador?.addEventListener('change', preencherCustodiante);
+  atualizarAtivos(); atualizarModalidade(); atualizarAssinatura(); preencherCustodiante(); preencherEmpresa();
 });
 </script>
 {% endblock %}

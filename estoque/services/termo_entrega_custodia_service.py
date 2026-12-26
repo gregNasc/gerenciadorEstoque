@@ -123,8 +123,8 @@ class TermoEntregaCustodiaService:
         registrador = custodia.registrado_por
         codigo = f'CUS-{custodia.data_entrega.year}-{custodia.pk:04d}'
         return {
-            'schema_version': 4,
-            'modelo_documento': 'custodia_responsabilidade_modalidade_v4',
+            'schema_version': 5,
+            'modelo_documento': 'custodia_responsabilidade_assinatura_v5',
             'gerado_em': instante.isoformat(),
             'custodia': {
                 'id': custodia.pk,
@@ -133,6 +133,8 @@ class TermoEntregaCustodiaService:
                 'status': custodia.get_status_display(),
                 'modalidade': custodia.modalidade_custodiante,
                 'modalidade_nome': custodia.get_modalidade_custodiante_display(),
+                'tipo_assinatura': custodia.tipo_assinatura,
+                'tipo_assinatura_nome': custodia.get_tipo_assinatura_display(),
             },
             'empresa': {
                 'id': custodia.empresa_id,
@@ -164,7 +166,10 @@ class TermoEntregaCustodiaService:
                 'empresa_contratada': custodia.empresa_contratada,
                 'cnpj_contratada': custodia.cnpj_contratada,
             },
-            'responsavel_entrega': {'nome': custodia.responsavel_entrega_nome},
+            'responsavel_entrega': {
+                'nome': custodia.responsavel_entrega_nome,
+                'email': custodia.responsavel_entrega_email,
+            },
             'testemunhas': [
                 {
                     'nome': custodia.testemunha_1_nome,
@@ -274,7 +279,8 @@ class TermoEntregaCustodiaService:
                 styles['TermoTitulo'],
             ),
             Paragraph(
-                f'Modalidade: {escape(snapshot["custodia"].get("modalidade_nome", "Colaborador"))}.',
+                f'Modalidade: {escape(snapshot["custodia"].get("modalidade_nome", "Colaborador"))}. '
+                f'Assinatura: {escape(snapshot["custodia"].get("tipo_assinatura_nome", "Assinatura presencial"))}.',
                 styles['TermoNota'],
             ),
             cls._tabela_identificacao(snapshot, styles),
@@ -380,10 +386,20 @@ class TermoEntregaCustodiaService:
         linhas = [[Paragraph(escape(c), styles['TermoCabecalho']) for c in cabecalho]]
         for item in itens:
             nome = f'<b>{escape(item["tipo"])}</b>'
-            if item['modelo']:
-                nome += f'<br/>{escape(item["modelo"])}'
-            elif item['descricao'] and item['descricao'].casefold() != 'linha móvel'.casefold():
+            if (
+                item['descricao']
+                and item['descricao'].casefold() != 'linha móvel'.casefold()
+                and item['descricao'].casefold() != item['tipo'].casefold()
+            ):
                 nome += f'<br/>{escape(item["descricao"])}'
+            if (
+                item['modelo']
+                and item['modelo'].casefold() not in {
+                    item['tipo'].casefold(),
+                    (item['descricao'] or '').casefold(),
+                }
+            ):
+                nome += f'<br/><font color="#52606D">Modelo: {escape(item["modelo"])}</font>'
 
             identificacao = []
             if item['patrimonio']:

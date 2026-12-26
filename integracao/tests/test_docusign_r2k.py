@@ -70,6 +70,15 @@ class DocusignR2KTests(TestCase):
         r2e_tests.ItensCustodiaR2ETests.setUpTestData.__func__(cls)
         cls.colaborador.email = 'colaborador@example.com'
         cls.colaborador.save()
+        cls.custodia.tipo_assinatura = Custodia.TipoAssinatura.ELETRONICA
+        cls.custodia.custodiante_email = 'colaborador@example.com'
+        cls.custodia.responsavel_entrega_nome = 'Responsável pela entrega'
+        cls.custodia.responsavel_entrega_email = 'entrega@example.com'
+        cls.custodia.testemunha_1_nome = 'Pessoa do RH'
+        cls.custodia.testemunha_1_email = 'rh@example.com'
+        cls.custodia.testemunha_2_nome = 'Segunda testemunha'
+        cls.custodia.testemunha_2_email = 'testemunha@example.com'
+        cls.custodia.save()
         ItemCustodia.objects.create(
             custodia=cls.custodia,
             equipamento=cls.equipamento,
@@ -97,7 +106,7 @@ class DocusignR2KTests(TestCase):
         self.assertEqual(envelope.status, DocusignEnvelope.Status.ENVIADO)
         self.assertEqual(envelope.empresa, self.empresa)
         self.assertEqual(envelope.termo_entrega, self.termo)
-        self.assertEqual(len(envelope.participantes), 2)
+        self.assertEqual(len(envelope.participantes), 4)
         account_id, payload = fake.create_calls[0]
         self.assertEqual(account_id, 'account-123')
         self.assertEqual(
@@ -105,8 +114,16 @@ class DocusignR2KTests(TestCase):
             'colaborador@example.com',
         )
         self.assertEqual(
-            payload['recipients']['witnesses'][0]['email'],
+            payload['recipients']['signers'][1]['email'],
+            'entrega@example.com',
+        )
+        self.assertEqual(
+            payload['recipients']['signers'][2]['email'],
             'rh@example.com',
+        )
+        self.assertEqual(
+            payload['recipients']['signers'][3]['email'],
+            'testemunha@example.com',
         )
         self.assertNotIn('PIN', str(payload))
         self.assertNotIn('PUK', str(payload))
@@ -140,6 +157,11 @@ class DocusignR2KTests(TestCase):
             }],
             motivo='Encerramento da custódia',
             responsavel_recebimento=recebedor,
+            responsavel_recebimento_email='recebedor@example.com',
+            testemunha_1_nome='Pessoa do RH',
+            testemunha_1_email='rh@example.com',
+            testemunha_2_nome='Segunda testemunha',
+            testemunha_2_email='testemunha@example.com',
             registrado_por=self.usuario,
         )
         envelope = DocusignService.enviar_termo(
@@ -170,8 +192,12 @@ class DocusignR2KTests(TestCase):
             self.config.save()
 
     def test_colaborador_sem_email_nao_e_enviado(self):
-        self.colaborador.email = ''
-        self.colaborador.save()
+        snapshot = dict(self.termo.dados_snapshot)
+        snapshot['colaborador'] = {**snapshot['colaborador'], 'email': ''}
+        type(self.termo).objects.filter(pk=self.termo.pk).update(
+            dados_snapshot=snapshot,
+        )
+        self.termo.refresh_from_db()
         with self.assertRaises(DocusignConfigurationError):
             DocusignService.enviar_termo(
                 termo=self.termo,
