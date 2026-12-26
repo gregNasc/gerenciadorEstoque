@@ -1,0 +1,11 @@
+{% extends 'estoque/base.html' %}
+{% load static %}
+{% block title %}Ocorrências · Central OXXO{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'monitoramento/central.css' %}">{% endblock %}
+{% block content %}
+<main class="monitor-shell container-fluid py-3">
+  <a class="btn btn-sm btn-outline-secondary mb-3" href="{% url 'monitoramento:central' %}">← Central OXXO</a>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3"><div><h1 class="h3 mb-1">Ocorrências do monitoramento</h1><p class="text-muted mb-0">Alertas auditáveis no seu escopo autorizado.</p></div><nav class="btn-group"><a class="btn btn-outline-secondary {% if situacao != 'encerradas' %}active{% endif %}" href="?situacao=ativas">Ativas</a><a class="btn btn-outline-secondary {% if situacao == 'encerradas' %}active{% endif %}" href="?situacao=encerradas">Encerradas</a></nav></div>
+  <section class="card"><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Severidade</th><th>Ocorrência</th><th>Operação</th><th>Primeira observação</th><th>Última observação</th><th>Situação</th><th></th></tr></thead><tbody>{% for ocorrencia in pagina %}<tr><td><span class="monitor-pill ocorrencia-{{ ocorrencia.severidade|lower }}">{{ ocorrencia.get_severidade_display }}</span></td><td><strong>{{ ocorrencia.titulo }}</strong><br><small class="text-muted">Episódio {{ ocorrencia.episodio }} · {{ ocorrencia.regra }}</small></td><td>{% if ocorrencia.inventario_id %}<a href="{% url 'monitoramento:operacao_detalhe' ocorrencia.inventario_id %}">Loja {{ ocorrencia.inventario.loja }}</a>{% else %}—{% endif %}</td><td>{{ ocorrencia.primeira_observacao_em|date:'d/m/Y H:i:s' }}</td><td>{{ ocorrencia.ultima_observacao_em|date:'d/m/Y H:i:s' }}</td><td>{{ ocorrencia.get_status_display }}</td><td>{% if pode_cientificar and ocorrencia.status == 'ABERTA' %}<form method="post" action="{% url 'monitoramento:ocorrencia_ciencia' ocorrencia.pk %}">{% csrf_token %}<input type="hidden" name="retorno" value="{{ request.get_full_path }}"><button class="btn btn-sm btn-outline-secondary" type="submit">Marcar ciência</button></form>{% endif %}</td></tr>{% empty %}<tr><td colspan="7" class="text-center text-muted py-5">Nenhuma ocorrência nesta visão.</td></tr>{% endfor %}</tbody></table></div></section>
+</main>
+{% endblock %}

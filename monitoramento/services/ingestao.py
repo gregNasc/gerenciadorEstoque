@@ -14,6 +14,7 @@ from monitoramento.models import (
     EventoMonitoramento,
 )
 from monitoramento.services.vinculos import ResultadoVinculo, resolver_operacao
+from monitoramento.services.tempo_real import agendar_publicacao
 
 
 class ConflitoEvento(RuntimeError):
@@ -126,7 +127,7 @@ def _registrar_auditoria_documental(ciclo, evento):
 def _aplicar_estado(evento, decisao):
     inventario = decisao.inventario
     estado = (
-        EstadoOperacaoMonitorada.objects.select_for_update()
+        EstadoOperacaoMonitorada.objects.select_for_update(of=('self',))
         .select_related('ultimo_evento_aplicado')
         .filter(inventario=inventario)
         .first()
@@ -323,6 +324,16 @@ def ingerir_evento(*, agente, validado):
                 _aplicar_estado(evento, decisao)
             agente.ultimo_contato = timezone.now()
             agente.save(update_fields=('ultimo_contato', 'atualizado_em'))
+            base_id = (
+                decisao.inventario.base_id
+                if decisao.inventario_id
+                else agente.equipamento.regional_id
+            )
+            agendar_publicacao(
+                empresa_id=agente.empresa_id,
+                base_id=base_id,
+                recurso='operacoes',
+            )
             evento = EventoMonitoramento.objects.select_related(
                 'decisao_vinculo'
             ).get(pk=evento.pk)
@@ -394,6 +405,15 @@ def reprocessar_decisao(decisao):
     ))
     if decisao.status == DecisaoVinculoEvento.Status.VINCULADO:
         _aplicar_estado(evento, decisao)
+    agendar_publicacao(
+        empresa_id=evento.empresa_id,
+        base_id=(
+            decisao.inventario.base_id
+            if decisao.inventario_id
+            else evento.agente.equipamento.regional_id
+        ),
+        recurso='operacoes',
+    )
     return decisao
 
 

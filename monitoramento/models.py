@@ -44,6 +44,7 @@ class AgenteNotebook(models.Model):
                 name='mon_agente_emp_contato_idx',
             ),
         ]
+
         permissions = [
             ('gerenciar_agentes', 'Pode gerenciar agentes de monitoramento'),
             ('gerenciar_credenciais', 'Pode emitir e revogar credenciais de agentes'),
@@ -623,3 +624,115 @@ class AuditoriaCredencialAgente(models.Model):
 
     def __str__(self):
         return f'{self.agente} — {self.get_acao_display()}'
+
+
+class VersaoCentralMonitoramento(models.Model):
+    empresa = models.OneToOneField(
+        'estoque.Empresa', on_delete=models.CASCADE,
+        related_name='versao_central_monitoramento',
+    )
+    versao = models.PositiveBigIntegerField(default=0)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'{self.empresa} — versão {self.versao}'
+
+
+class OcorrenciaMonitoramento(models.Model):
+    class Status(models.TextChoices):
+        ABERTA = 'ABERTA', 'Aberta'
+        CIENTE = 'CIENTE', 'Ciente'
+        RESOLVIDA = 'RESOLVIDA', 'Resolvida'
+
+    class Severidade(models.TextChoices):
+        INFORMATIVA = 'INFORMATIVA', 'Informativa'
+        AVISO = 'AVISO', 'Aviso'
+        CRITICA = 'CRITICA', 'Crítica'
+
+    empresa = models.ForeignKey(
+        'estoque.Empresa', on_delete=models.PROTECT,
+        related_name='ocorrencias_monitoramento',
+    )
+    inventario = models.ForeignKey(
+        'insumos.Inventario', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='ocorrencias_monitoramento',
+    )
+    agente = models.ForeignKey(
+        AgenteNotebook, null=True, blank=True, on_delete=models.PROTECT,
+        related_name='ocorrencias_monitoramento',
+    )
+    ciclo = models.ForeignKey(
+        CicloMonitoramento, null=True, blank=True, on_delete=models.PROTECT,
+        related_name='ocorrencias_monitoramento',
+    )
+    regra = models.CharField(max_length=50, db_index=True)
+    entidade_tipo = models.CharField(max_length=30)
+    entidade_chave = models.CharField(max_length=100)
+    ciclo_referencia = models.PositiveIntegerField(default=0)
+    episodio = models.PositiveIntegerField(default=1)
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.ABERTA,
+        db_index=True,
+    )
+    severidade = models.CharField(max_length=15, choices=Severidade.choices)
+    titulo = models.CharField(max_length=160)
+    evidencia = models.JSONField(default=dict)
+    primeira_observacao_em = models.DateTimeField()
+    ultima_observacao_em = models.DateTimeField()
+    ciente_em = models.DateTimeField(null=True, blank=True)
+    ciente_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.PROTECT, related_name='ocorrencias_monitoramento_cientes',
+    )
+    resolvida_em = models.DateTimeField(null=True, blank=True)
+    motivo_resolucao = models.CharField(max_length=160, blank=True)
+    criada_em = models.DateTimeField(auto_now_add=True)
+    atualizada_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ('-ultima_observacao_em', '-pk')
+        permissions = [
+            ('cientificar_ocorrencia', 'Pode marcar ciência em ocorrências de monitoramento'),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=(
+                    'empresa', 'regra', 'entidade_tipo', 'entidade_chave',
+                    'ciclo_referencia',
+                ),
+                condition=Q(status__in=('ABERTA', 'CIENTE')),
+                name='mon_ocorrencia_ativa_unica',
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=('empresa', 'status', 'severidade'),
+                name='mon_ocorr_emp_status_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.titulo} — episódio {self.episodio}'
+
+
+class HistoricoOcorrenciaMonitoramento(models.Model):
+    ocorrencia = models.ForeignKey(
+        OcorrenciaMonitoramento, on_delete=models.PROTECT,
+        related_name='historico',
+    )
+    acao = models.CharField(max_length=30)
+    severidade = models.CharField(
+        max_length=15, choices=OcorrenciaMonitoramento.Severidade.choices,
+    )
+    evidencia = models.JSONField(default=dict)
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.PROTECT, related_name='historicos_ocorrencia_monitoramento',
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ('criado_em', 'pk')
+
+    def __str__(self):
+        return f'{self.ocorrencia_id} — {self.acao}'

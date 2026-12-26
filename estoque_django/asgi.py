@@ -18,7 +18,12 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'estoque_django.settings')
 
 django_asgi_application = get_asgi_application()
 
-from chamados.routing import websocket_urlpatterns
+from chamados.routing import websocket_urlpatterns as chamados_websocket_urlpatterns
+from monitoramento.routing import websocket_urlpatterns as monitoramento_websocket_urlpatterns
+
+websocket_urlpatterns = (
+    chamados_websocket_urlpatterns + monitoramento_websocket_urlpatterns
+)
 
 application = ProtocolTypeRouter({
     'http': django_asgi_application,

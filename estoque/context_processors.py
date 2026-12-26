@@ -302,6 +302,10 @@ def permissoes_especiais(request):
                 request.user,
                 CustodiaAccessPolicy.VIEW,
             ),
+            'pode_visualizar_monitoramento': bool(
+                request.user.is_superuser
+                or request.user.has_perm('monitoramento.visualizar_central')
+            ),
             'pode_gerenciar_custodias': CustodiaAccessPolicy.permite(
                 request.user,
                 CustodiaAccessPolicy.MANAGE,
@@ -332,6 +336,7 @@ def permissoes_especiais(request):
         'operador_restrito': False,
         'pode_acessar_linhas_moveis': False,
         'pode_visualizar_custodias': False,
+        'pode_visualizar_monitoramento': False,
         'pode_gerenciar_custodias': False,
     }
 

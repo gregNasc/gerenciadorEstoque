@@ -82,6 +82,23 @@
                 </li>
                 {% endif %}
 
+                {% if 'monitoramento' in tenant_features and pode_visualizar_monitoramento %}
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle {% if request.resolver_match.namespace == 'monitoramento' %}active{% endif %}"
+                       href="#" id="monitoramentoDropdown" role="button"
+                       data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-broadcast-pin"></i>
+                        Monitoramento de Inventários
+                    </a>
+                    <ul class="dropdown-menu dropdown-menu-dark" aria-labelledby="monitoramentoDropdown">
+                        <li><a class="dropdown-item {% if url_name == 'central' %}active{% endif %}" href="{% url 'monitoramento:central' %}"><i class="bi bi-grid-1x2 me-2"></i>Central OXXO</a></li>
+                        <li><a class="dropdown-item {% if url_name == 'notebooks' %}active{% endif %}" href="{% url 'monitoramento:notebooks' %}"><i class="bi bi-laptop me-2"></i>Notebooks</a></li>
+                        <li><a class="dropdown-item {% if url_name == 'pendencias' %}active{% endif %}" href="{% url 'monitoramento:pendencias' %}"><i class="bi bi-exclamation-diamond me-2"></i>Pendências</a></li>
+                        <li><a class="dropdown-item {% if url_name == 'ocorrencias' %}active{% endif %}" href="{% url 'monitoramento:ocorrencias' %}"><i class="bi bi-bell me-2"></i>Ocorrências</a></li>
+                    </ul>
+                </li>
+                {% endif %}
+
                 {% if pode_acessar_checklist and 'checklist' in tenant_features %}
                 <!-- CHECKLIST -->
                 <li class="nav-item dropdown">

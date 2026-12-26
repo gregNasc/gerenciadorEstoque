@@ -122,6 +122,7 @@ class Modulo(models.Model):
         DOCUMENTACAO = 'documentacao', 'Documentação'
         USUARIOS = 'usuarios', 'Usuários'
         CADASTROS = 'cadastros', 'Cadastros'
+        MONITORAMENTO = 'monitoramento', 'Monitoramento de Inventários'
 
     codigo = models.SlugField(
         max_length=40,

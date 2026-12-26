@@ -14,6 +14,14 @@ class TenantFeatureRoutePolicy:
     }
 
     ROUTE_FEATURES = {
+        ('monitoramento', 'central'): Modulo.Codigo.MONITORAMENTO,
+        ('monitoramento', 'central_dados'): Modulo.Codigo.MONITORAMENTO,
+        ('monitoramento', 'operacao_detalhe'): Modulo.Codigo.MONITORAMENTO,
+        ('monitoramento', 'operacao_historico'): Modulo.Codigo.MONITORAMENTO,
+        ('monitoramento', 'notebooks'): Modulo.Codigo.MONITORAMENTO,
+        ('monitoramento', 'pendencias'): Modulo.Codigo.MONITORAMENTO,
+        ('monitoramento', 'ocorrencias'): Modulo.Codigo.MONITORAMENTO,
+        ('monitoramento', 'ocorrencia_ciencia'): Modulo.Codigo.MONITORAMENTO,
         ('estoque', 'index'): Modulo.Codigo.ESTOQUE,
         ('estoque', 'assistente_operacional'): Modulo.Codigo.TORY,
 

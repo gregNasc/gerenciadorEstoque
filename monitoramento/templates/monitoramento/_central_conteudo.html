@@ -1,0 +1,61 @@
+<section class="monitor-kpis mb-3" aria-label="Indicadores">
+  <a href="?{{ central.query_base }}" class="monitor-kpi"><span>Programados</span><strong>{{ central.indicadores.programados }}</strong></a>
+  <a href="?{{ central.query_base }}&ocorrencia=sem_leitura" class="monitor-kpi"><span>Sem leitura</span><strong>{{ central.indicadores.sem_leitura }}</strong></a>
+  <a href="?{{ central.query_base }}&ocorrencia=em_andamento" class="monitor-kpi"><span>Em andamento</span><strong>{{ central.indicadores.em_andamento }}</strong></a>
+  <a href="?{{ central.query_base }}&ocorrencia=divergencias" class="monitor-kpi"><span>Com divergências</span><strong>{{ central.indicadores.divergencias }}</strong></a>
+  <a href="?{{ central.query_base }}&ocorrencia=finalizados" class="monitor-kpi"><span>Finalizados</span><strong>{{ central.indicadores.finalizados }}</strong></a>
+  <a href="?{{ central.query_base }}&ocorrencia=reabertura" class="monitor-kpi"><span>Com reabertura</span><strong>{{ central.indicadores.reabertura }}</strong></a>
+  <a href="?{{ central.query_base }}&ocorrencia=envio_original" class="monitor-kpi"><span>Envio original</span><strong>{{ central.indicadores.envio_original }}</strong></a>
+  <a href="?{{ central.query_base }}&ocorrencia=pendencia_documental" class="monitor-kpi"><span>Pendência documental</span><strong>{{ central.indicadores.pendencia_documental }}</strong></a>
+  <a href="?{{ central.query_base }}&ocorrencia=sem_comunicacao" class="monitor-kpi"><span>Notebooks offline</span><strong>{{ central.indicadores.sem_comunicacao }}</strong></a>
+  <a href="{% url 'monitoramento:ocorrencias' %}" class="monitor-kpi"><span>Alertas críticos ativos</span><strong>{{ central.indicadores.alertas_criticos }}</strong><small>ocorrências</small></a>
+</section>
+
+{% if central.ocorrencias %}
+<section class="card mb-3" aria-labelledby="ocorrencias-titulo">
+  <div class="card-header d-flex justify-content-between align-items-center"><strong id="ocorrencias-titulo">Ocorrências ativas</strong><a href="{% url 'monitoramento:ocorrencias' %}">Ver histórico</a></div>
+  <div class="list-group list-group-flush">
+    {% for ocorrencia in central.ocorrencias %}
+    <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div><span class="monitor-pill ocorrencia-{{ ocorrencia.severidade|lower }}">{{ ocorrencia.get_severidade_display }}</span> <strong>{{ ocorrencia.titulo }}</strong><br><small class="text-muted">{% if ocorrencia.inventario_id %}Loja {{ ocorrencia.inventario.loja }} · {% endif %}observada {{ ocorrencia.ultima_observacao_em|date:'d/m/Y H:i:s' }}</small></div>
+      {% if central.pode_cientificar and ocorrencia.status == 'ABERTA' %}<form method="post" action="{% url 'monitoramento:ocorrencia_ciencia' ocorrencia.pk %}">{% csrf_token %}<input type="hidden" name="retorno" value="{{ retorno_central }}"><button class="btn btn-sm btn-outline-secondary" type="submit">Marcar ciência</button></form>{% else %}<span class="small text-muted">{{ ocorrencia.get_status_display }}</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card overflow-hidden">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <strong>Operações</strong>
+    <span class="small text-muted">Atualizado em <time datetime="{{ central.atualizado_em|date:'c' }}">{{ central.atualizado_em|date:'d/m/Y H:i:s' }}</time></span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 monitor-table">
+      <thead><tr><th>Operação</th><th>Base / supervisor</th><th>Estado</th><th>Comunicação</th><th>Execução</th><th>Carga</th><th>Documentos</th><th></th></tr></thead>
+      <tbody>
+      {% for linha in central.pagina %}
+        <tr class="{% if linha.critico %}monitor-row-critical{% endif %}">
+          <td><strong>Loja {{ linha.inventario.loja }}</strong><br><span class="small text-muted">{{ linha.inventario.data_inicio|date:'d/m/Y' }} · ciclo {{ linha.ciclo.numero|default:'—' }}</span></td>
+          <td>{{ linha.inventario.base.nome }}<br><span class="small text-muted">{{ linha.lider }}</span></td>
+          <td><span class="monitor-pill status-{{ linha.status|lower }}">{{ linha.status_label }}</span>{% if linha.divergencia %}<br><small class="text-danger">Com divergências</small>{% endif %}{% if linha.reabertura %}<br><small>Reabertura</small>{% endif %}</td>
+          <td><span class="monitor-dot com-{{ linha.comunicacao|lower }}" aria-hidden="true"></span>{{ linha.comunicacao_label }}<br><small class="text-muted">{{ linha.equipamento.patrimonio|default:'Sem patrimônio' }}</small></td>
+          <td>{{ linha.progresso }}<br><small class="text-muted">Total: {{ linha.total }}</small></td>
+          <td>{{ linha.carga.status }}<br><small class="text-muted">MC-65 {{ linha.carga.mc65 }} · Android {{ linha.carga.android }}</small></td>
+          <td>{% if linha.auditoria %}{{ linha.auditoria.relatorios_presentes }}/5 · {{ linha.auditoria.pastas_presentes }}/6 · {{ linha.auditoria.arquivos_finais_presentes }}/3{% if linha.docs_pendentes %}<br><small class="text-warning-emphasis">Pendente</small>{% endif %}{% else %}<span class="text-muted">Não auditado</span>{% endif %}</td>
+          <td><a class="btn btn-sm btn-outline-primary" href="{% url 'monitoramento:operacao_detalhe' linha.inventario.pk %}?retorno={{ retorno_central|urlencode }}">Detalhes</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="text-center text-muted py-5">Nenhuma operação encontrada para os filtros aplicados.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if central.pagina.paginator.num_pages > 1 %}
+  <nav class="card-footer d-flex justify-content-between align-items-center" aria-label="Paginação">
+    {% if central.pagina.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?{{ central.query_base }}&pagina={{ central.pagina.previous_page_number }}">Anterior</a>{% else %}<span></span>{% endif %}
+    <span class="small">Página {{ central.pagina.number }} de {{ central.pagina.paginator.num_pages }}</span>
+    {% if central.pagina.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?{{ central.query_base }}&pagina={{ central.pagina.next_page_number }}">Próxima</a>{% else %}<span></span>{% endif %}
+  </nav>
+  {% endif %}
+</section>

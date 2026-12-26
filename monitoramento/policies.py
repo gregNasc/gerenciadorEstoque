@@ -100,6 +100,19 @@ class MonitoramentoPolicy:
         )
         return queryset.filter(ciclo__inventario__in=inventarios).distinct()
 
+    @classmethod
+    def ocorrencias(cls, user, queryset, *, action=VIEW):
+        inventarios = cls.inventarios(user, Inventario.objects.all(), action=action)
+        agentes = cls.agentes(
+            user,
+            queryset.model._meta.get_field('agente').related_model.objects.all(),
+            action=action,
+        )
+        return queryset.filter(
+            Q(inventario__in=inventarios)
+            | Q(inventario__isnull=True, agente__in=agentes)
+        ).distinct()
+
     @staticmethod
     def permite(user, permissao):
         return bool(

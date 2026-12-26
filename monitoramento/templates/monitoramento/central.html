@@ -1,0 +1,53 @@
+{% extends 'estoque/base.html' %}
+{% load static %}
+
+{% block title %}Central OXXO{% endblock %}
+
+{% block extra_css %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'monitoramento/central.css' %}">
+{% endblock %}
+
+{% block content %}
+<main class="monitor-shell container-fluid py-3" data-central-url="{% url 'monitoramento:central_dados' %}" data-monitoramento-ws="/ws/monitoramento/" data-central-version="{{ central.versao }}">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+    <div>
+      <p class="text-uppercase small text-muted fw-semibold mb-1">Monitoramento de inventários</p>
+      <h1 class="h3 mb-1">Central OXXO</h1>
+      <p class="text-muted mb-0">{% if central.data_operacional %}Data operacional {{ central.data_operacional|date:'d/m/Y' }} · {% endif %}operações T, notebooks e documentos.</p>
+    </div>
+    <nav class="d-flex flex-wrap gap-2" aria-label="Atalhos do monitoramento">
+      <button class="btn btn-primary" type="button" id="central-refresh"><i class="bi bi-arrow-clockwise me-1"></i>Atualizar</button>
+      <a class="btn btn-outline-secondary" href="{% url 'monitoramento:notebooks' %}">Notebooks</a>
+      <a class="btn btn-outline-secondary" href="{% url 'monitoramento:pendencias' %}">Pendências</a>
+      <a class="btn btn-outline-secondary" href="{% url 'monitoramento:ocorrencias' %}">Ocorrências</a>
+    </nav>
+  </div>
+
+  <form class="monitor-filters card card-body mb-3" method="get" aria-label="Filtros da Central OXXO">
+    <div class="row g-2 align-items-end">
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-empresa">Empresa</label><select class="form-select" id="f-empresa" name="empresa"><option value="">Todas</option>{% for item in central.opcoes.empresas %}<option value="{{ item.base__empresa_id }}" {% if central.filtros.empresa == item.base__empresa_id|stringformat:'s' %}selected{% endif %}>{{ item.base__empresa__nome }}</option>{% endfor %}</select></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-base">Base</label><select class="form-select" id="f-base" name="base"><option value="">Todas</option>{% for item in central.opcoes.bases %}<option value="{{ item.base_id }}" {% if central.filtros.base == item.base_id|stringformat:'s' %}selected{% endif %}>{{ item.base__nome }}</option>{% endfor %}</select></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-loja">Loja</label><input class="form-control" id="f-loja" name="loja" value="{{ central.filtros.loja }}"></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-supervisor">Supervisor</label><input class="form-control" id="f-supervisor" name="supervisor" value="{{ central.filtros.supervisor }}"></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-inicio">De</label><input class="form-control" id="f-inicio" type="date" name="data_inicio" value="{{ central.filtros.data_inicio }}"></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-fim">Até</label><input class="form-control" id="f-fim" type="date" name="data_fim" value="{{ central.filtros.data_fim }}"></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-status">Operação</label><select class="form-select" id="f-status" name="status"><option value="">Todos os estados</option><option value="AGUARDANDO" {% if central.filtros.status == 'AGUARDANDO' %}selected{% endif %}>Aguardando início</option><option value="ABERTO" {% if central.filtros.status == 'ABERTO' %}selected{% endif %}>Em andamento</option><option value="REABERTO" {% if central.filtros.status == 'REABERTO' %}selected{% endif %}>Reaberto</option><option value="FINALIZADO" {% if central.filtros.status == 'FINALIZADO' %}selected{% endif %}>Finalizado</option></select></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-com">Comunicação</label><select class="form-select" id="f-com" name="comunicacao"><option value="">Todos</option><option value="ONLINE" {% if central.filtros.comunicacao == 'ONLINE' %}selected{% endif %}>Online</option><option value="ATRASADA" {% if central.filtros.comunicacao == 'ATRASADA' %}selected{% endif %}>Atrasada</option><option value="OFFLINE" {% if central.filtros.comunicacao == 'OFFLINE' %}selected{% endif %}>Offline</option><option value="SEM_CONTATO" {% if central.filtros.comunicacao == 'SEM_CONTATO' %}selected{% endif %}>Sem contato</option></select></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="f-pat">Patrimônio</label><input class="form-control" id="f-pat" name="patrimonio" value="{{ central.filtros.patrimonio }}"></div>
+      <div class="col-6 col-lg-2"><button class="btn btn-primary w-100" type="submit">Aplicar filtros</button></div>
+      <div class="col-6 col-lg-2"><a class="btn btn-outline-secondary w-100" href="{% url 'monitoramento:central' %}">Limpar</a></div>
+    </div>
+  </form>
+
+  <div id="central-live" aria-live="polite">
+    {% include 'monitoramento/_central_conteudo.html' %}
+  </div>
+  <p id="central-refresh-state" class="small text-muted mt-2" role="status">Conectando ao tempo real…</p>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+{{ block.super }}
+<script src="{% static 'monitoramento/central.js' %}" defer></script>
+{% endblock %}

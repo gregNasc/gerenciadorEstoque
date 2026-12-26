@@ -15,6 +15,7 @@ from monitoramento.services.contrato import (
 )
 from monitoramento.services.ingestao import ConflitoEvento, ingerir_evento
 from monitoramento.models import DecisaoVinculoEvento, EstadoOperacaoMonitorada
+from monitoramento.services.tempo_real import agendar_publicacao
 
 
 def _erro(codigo, status, *, retry_after=None):
@@ -99,6 +100,11 @@ def _autenticar_payload(request, payload, *, operacao, limite):
     agente.ultimo_contato = agora
     agente.versao_agente = versao_agente
     agente.save(update_fields=('ultimo_contato', 'versao_agente', 'atualizado_em'))
+    agendar_publicacao(
+        empresa_id=agente.empresa_id,
+        base_id=agente.equipamento.regional_id,
+        recurso='comunicacao',
+    )
     return agente, agora
 
 
