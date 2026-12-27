@@ -1,3 +1,4 @@
+from .instalacoes import painel
 from django.urls import path
 
 from monitoramento import central_views, views
@@ -6,6 +7,7 @@ from monitoramento import central_views, views
 app_name = 'monitoramento'
 
 urlpatterns = [
+    path("instalacoes/", painel, name="instalacoes"),
     path('', central_views.central, name='central'),
     path('dados/', central_views.central_dados, name='central_dados'),
     path(

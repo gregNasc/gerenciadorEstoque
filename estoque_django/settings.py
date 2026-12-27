@@ -531,6 +531,19 @@ MONITORAMENTO_LEITURAS_POR_MINUTO = int(
     os.getenv('MONITORAMENTO_LEITURAS_POR_MINUTO', '120')
 )
 
+# Empréstimo bilateral somente para OXX tipo T. IDs específicos de cada ambiente.
+MONITORAMENTO_EMPRESTIMO_OXX = None
+_monitor_br = os.getenv('MONITORAMENTO_BRASIL_ID', '').strip()
+_monitor_ox = os.getenv('MONITORAMENTO_OXXO_ID', '').strip()
+if _monitor_br or _monitor_ox:
+    if not (_monitor_br.isdecimal() and _monitor_ox.isdecimal()
+            and 0 < int(_monitor_br) != int(_monitor_ox) > 0):
+        raise ImproperlyConfigured('Informe os dois IDs positivos e distintos do Monitor.')
+    MONITORAMENTO_EMPRESTIMO_OXX = {
+        'inventory_brasil': int(_monitor_br), 'oxxo': int(_monitor_ox),
+    }
+
+
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,

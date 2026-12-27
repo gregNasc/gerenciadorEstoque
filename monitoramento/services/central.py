@@ -103,7 +103,7 @@ def secoes_detalhe(linha):
 
     return (
         ('Etapas do inventário', campos(
-            dados, 'Cadastro', 'Início', 'Divergências e Não Contados',
+            dados, 'Status Collect', 'Cadastro', 'Início', 'Divergências e Não Contados',
             'Finalização', 'Arquivo Final local', 'Arquivo do ciclo',
             'Indicador do Collect', 'Regra OXXO',
         )),

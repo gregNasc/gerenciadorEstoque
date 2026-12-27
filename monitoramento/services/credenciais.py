@@ -109,3 +109,10 @@ def revogar_credencial(*, agente, usuario, motivo=''):
             motivo=str(motivo or '')[:200],
         )
     return agente
+
+
+def localizar(agente):
+    candidatos = list(Equipamento.objects.filter(numero_serie__iexact=agente.numero_serie_snapshot,
+        regional__empresa_id=agente.empresa_id).exclude(status__in=['BAIXA','INATIVO'])[:2])
+    if len(candidatos)==1 and not AgenteNotebook.objects.filter(equipamento=candidatos[0]).exists():
+        agente.equipamento=candidatos[0]

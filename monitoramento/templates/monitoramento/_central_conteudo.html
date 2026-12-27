@@ -1,3 +1,4 @@
+{% if user.is_superuser %}<div class="mb-3"><a class="btn btn-outline-primary" href="{% url 'monitoramento:instalacoes' %}">Autorizar notebooks</a></div>{% endif %}
 <section class="monitor-kpis mb-3" aria-label="Indicadores">
   <a href="?{{ central.query_base }}" class="monitor-kpi"><span>Programados</span><strong>{{ central.indicadores.programados }}</strong></a>
   <a href="?{{ central.query_base }}&ocorrencia=sem_leitura" class="monitor-kpi"><span>Sem leitura</span><strong>{{ central.indicadores.sem_leitura }}</strong></a>

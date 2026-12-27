@@ -52,10 +52,10 @@ def _resposta_identificacao(agente, confirmado_em):
     equipamento = agente.equipamento
     resposta = {
         'numero_serie': agente.numero_serie_snapshot,
-        'patrimonio': equipamento.patrimonio or '',
-        'base': equipamento.regional.nome,
-        'base_id': equipamento.regional_id,
-        'modelo': equipamento.produto.modelo if equipamento.produto_id else '',
+        'patrimonio': getattr(equipamento,'patrimonio','') or '',
+        'base': equipamento.regional.nome if equipamento else 'Não cadastrado',
+        'base_id': getattr(equipamento,'regional_id',None),
+        'modelo': equipamento.produto.modelo if equipamento and getattr(equipamento,"produto_id",None) else '',
         'confirmado_em': confirmado_em.isoformat(),
     }
     estado = (
@@ -78,7 +78,7 @@ def _resposta_identificacao(agente, confirmado_em):
 def _acrescentar_agenda(resposta, evento):
     decisao = (
         DecisaoVinculoEvento.objects
-        .select_related('inventario__base')
+        .select_related('inventario__base', 'evento')
         .filter(evento__evento=evento)
         .first()
     )
@@ -103,9 +103,12 @@ def _autenticar_payload(request, payload, *, operacao, limite):
     agente.save(update_fields=('ultimo_contato', 'versao_agente', 'atualizado_em'))
     agendar_publicacao(
         empresa_id=agente.empresa_id,
-        base_id=agente.equipamento.regional_id,
+        base_id=getattr(agente.equipamento,'regional_id',None),
         recurso='comunicacao',
     )
+    from .models import InstalacaoPendente
+    if operacao == "identificacao":
+        InstalacaoPendente.objects.filter(agente=agente).delete()
     return agente, agora
 
 
@@ -116,6 +119,9 @@ def identificacao(request):
     try:
         _exigir_https(request)
         payload = carregar_json(request)
+        if "chave_instalacao" in payload:
+            from .instalacoes import solicitar
+            return solicitar(request, payload)
         agente, agora = _autenticar_payload(
             request,
             payload,
@@ -169,10 +175,10 @@ def leituras(request):
         equipamento = agente.equipamento
         confirmacao.update({
             'numero_serie': agente.numero_serie_snapshot,
-            'patrimonio': equipamento.patrimonio or '',
-            'base': equipamento.regional.nome,
-            'base_id': equipamento.regional_id,
-            'modelo': equipamento.produto.modelo if equipamento.produto_id else '',
+            'patrimonio': getattr(equipamento,'patrimonio','') or '',
+            'base': equipamento.regional.nome if equipamento else 'Não cadastrado',
+            'base_id': getattr(equipamento,'regional_id',None),
+            'modelo': equipamento.produto.modelo if equipamento and getattr(equipamento,"produto_id",None) else '',
         })
         _acrescentar_agenda(confirmacao, validado.evento)
         confirmacao.update({

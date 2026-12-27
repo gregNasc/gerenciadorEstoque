@@ -128,6 +128,8 @@ def _registrar_auditoria_documental(ciclo, evento):
 
 def _aplicar_estado(evento, decisao):
     inventario = decisao.inventario
+    # Serializa duas primeiras leituras simultâneas de notebooks diferentes.
+    type(inventario).objects.select_for_update().only('pk').get(pk=inventario.pk)
     estado = (
         EstadoOperacaoMonitorada.objects.select_for_update(of=('self',))
         .select_related('ultimo_evento_aplicado')
@@ -179,7 +181,7 @@ def _aplicar_estado(evento, decisao):
         if estado.pk and numero_ciclo > estado.ciclo_atual and ciclo.reaberto_em is None:
             ciclo.reaberto_em = agora_evento
             update_ciclo.append('reaberto_em')
-    elif ciclo.finalizado_em is None or agora_evento > ciclo.finalizado_em:
+    elif ciclo.finalizado_em is None:
         ciclo.finalizado_em = agora_evento
         update_ciclo.append('finalizado_em')
 
@@ -203,7 +205,7 @@ def _aplicar_estado(evento, decisao):
         if status_novo == 'FINALIZADO'
         else (
             EstadoOperacaoMonitorada.StatusOperacional.REABERTO
-            if estado.pk and numero_ciclo > estado.ciclo_atual
+            if ciclo.reaberto_em is not None
             else EstadoOperacaoMonitorada.StatusOperacional.ABERTO
         )
     )
@@ -245,7 +247,7 @@ def _criar_decisao(evento, resultado):
         alertas.append('sem_referencia_independente')
     if resultado.inventario.base.empresa_id != evento.empresa_id:
         alertas.append('emprestimo_interempresa')
-    if resultado.inventario.base_id != evento.agente.equipamento.regional_id:
+    if evento.agente.equipamento_id and resultado.inventario.base_id != evento.agente.equipamento.regional_id:
         alertas.append('base_notebook_divergente')
     return DecisaoVinculoEvento.objects.create(
         evento=evento,
@@ -279,14 +281,15 @@ def ingerir_evento(*, agente, validado):
     try:
         with transaction.atomic():
             agente = (
-                AgenteNotebook.objects.select_for_update()
+                AgenteNotebook.objects.select_for_update(of=('self',))
                 .select_related('equipamento__regional')
                 .get(pk=agente.pk)
             )
             if (not agente.ativo or agente.revogado_em or
-                    agente.empresa_id != agente.equipamento.regional.empresa_id or
+                    (agente.equipamento_id and agente.empresa_id != agente.equipamento.regional.empresa_id) or
+                    (agente.equipamento_id and str(agente.equipamento.numero_serie).strip().upper() != validado.numero_serie) or
                     agente.numero_serie_snapshot != validado.numero_serie or
-                    agente.equipamento.status in {'BAIXA', 'INATIVO'}):
+                    agente.equipamento_id and agente.equipamento.status in {'BAIXA', 'INATIVO'}):
                 raise ConflitoEvento('agente_indisponivel')
             existente = (
                 EventoMonitoramento.objects.select_related('decisao_vinculo')
@@ -329,8 +332,8 @@ def ingerir_evento(*, agente, validado):
                 payload=validado.dados,
                 mudancas=validado.mudancas,
                 numero_serie_snapshot=validado.numero_serie,
-                patrimonio_snapshot=agente.equipamento.patrimonio or '',
-                base_notebook_snapshot=agente.equipamento.regional.nome,
+                patrimonio_snapshot=getattr(agente.equipamento,'patrimonio','') or '',
+                base_notebook_snapshot=agente.equipamento.regional.nome if agente.equipamento_id else 'Não cadastrado',
                 loja_snapshot=validado.loja,
                 data_operacional_snapshot=validado.data_operacional,
                 sequencia_oxxo=validado.sequencia_oxxo,
@@ -343,7 +346,7 @@ def ingerir_evento(*, agente, validado):
             base_id = (
                 decisao.inventario.base_id
                 if decisao.inventario_id
-                else agente.equipamento.regional_id
+                else getattr(agente.equipamento,'regional_id',None)
             )
             agendar_publicacao(
                 empresa_id=decisao.inventario.base.empresa_id if decisao.inventario_id else agente.empresa_id,
@@ -379,14 +382,16 @@ def reprocessar_decisao(decisao):
         .select_related('evento__agente')
         .get(pk=decisao.pk)
     )
-    if decisao.estado_aplicado:
+    if decisao.estado_aplicado or decisao.status not in (
+            DecisaoVinculoEvento.Status.PENDENTE_AGENDA, DecisaoVinculoEvento.Status.AMBIGUO):
         return decisao
     evento = decisao.evento
     if (not evento.agente.ativo or evento.agente.revogado_em
-            or evento.agente.equipamento.status in {'BAIXA', 'INATIVO'}
+            or evento.agente.equipamento_id and evento.agente.equipamento.status in {'BAIXA', 'INATIVO'}
+            or evento.agente.equipamento_id and str(evento.agente.equipamento.numero_serie).strip().upper() != evento.numero_serie_snapshot
             or evento.agente.numero_serie_snapshot != evento.numero_serie_snapshot
             or evento.agente.empresa_id != evento.empresa_id
-            or evento.agente.equipamento.regional.empresa_id != evento.empresa_id):
+            or evento.agente.equipamento_id and evento.agente.equipamento.regional.empresa_id != evento.empresa_id):
         return decisao
     resultado = resolver_autorizado(
         resolver_operacao, _politica(),
@@ -421,7 +426,7 @@ def reprocessar_decisao(decisao):
             decisao.alertas.append('sequencia_oxxo_divergente')
         if not resultado.referencia_independente and evento.sequencia_oxxo:
             decisao.alertas.append('sem_referencia_independente')
-        if resultado.inventario.base_id != evento.agente.equipamento.regional_id:
+        if evento.agente.equipamento_id and resultado.inventario.base_id != evento.agente.equipamento.regional_id:
             decisao.alertas.append('base_notebook_divergente')
     decisao.save(update_fields=(
         'status', 'motivo', 'inventario', 'candidatos',
@@ -435,7 +440,7 @@ def reprocessar_decisao(decisao):
         base_id=(
             decisao.inventario.base_id
             if decisao.inventario_id
-            else evento.agente.equipamento.regional_id
+            else getattr(evento.agente.equipamento,'regional_id',None)
         ),
         recurso='operacoes',
     )

@@ -1,0 +1,22 @@
+{% load static %}<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autorizar notebooks · Inventory Monitor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f6;color:#183930;font:16px/1.5 system-ui}main{max-width:1040px;margin:auto;padding:36px 20px}
+a{color:#12684f}h1{font-size:30px;letter-spacing:-.8px;margin:20px 0 6px}p{margin:6px 0 20px}section,form>div{background:white;padding:22px;border:1px solid #d6e2dc;border-radius:12px;margin:16px 0;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:12px;border-bottom:1px solid #e1e9e5}th{font-size:14px;color:#536960}input,select,button{font:inherit;padding:9px;border:1px solid #99afa5;border-radius:7px}input[type=checkbox]{width:19px;height:19px;accent-color:#12684f;vertical-align:middle}button{background:#12684f;color:white;border:0;padding:11px 18px;cursor:pointer}button:disabled{opacity:.6}
+.campos{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:18px}.campos label{flex:1;font-size:14px}.campos input,.campos select{display:block;width:100%;margin-top:4px}output{display:block;margin-top:15px;font-weight:600}code{font-size:15px}
+</style></head><body><main>
+<a href="/monitoramento/">← Voltar à Central</a><h1>Autorizar notebooks</h1>
+<p>Confira a série e a assinatura exibidas no instalador com um técnico de confiança. Selecione apenas os notebooks confirmados da mesma empresa.</p>
+<form id="ti" autocomplete="off">{% csrf_token %}
+<section><a href="">Atualizar lista</a>
+{% if pedidos %}<table><thead><tr><th>Selecionar</th><th>Série</th><th>Assinatura</th><th>Versão</th><th>Último contato</th></tr></thead>
+<tbody>{% for i in pedidos %}<tr><td><input type="checkbox" aria-label="Selecionar {{ i.serie }}" data-key="{{ i.publica }}" value="{{ i.identidade }}"></td><td><b>{{ i.serie }}</b>{% if i.agente_id %} · Revisar banco{% endif %}</td><td><code>{{ i.assinatura }}</code></td><td>{{ i.versao }}</td><td>{{ i.contato|date:"d/m H:i" }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p>Nenhum pedido nos últimos dez minutos. Instale o Monitor no notebook e atualize esta lista.</p>{% endif %}</section>
+{% if pedidos %}<div><div class="campos"><label>Empresa de origem<select id="empresa" required><option value="">Selecione</option>{% for e in empresas %}<option value="{{ e.pk }}">{{ e }}</option>{% endfor %}</select></label>
+<label>Usuário do banco local<input id="usuario" required value="SYSDBA"></label><label>Senha do banco local<input id="senha" autocomplete="new-password" required type="password"></label></div>
+<p>A senha será cifrada neste navegador para cada notebook selecionado. Um dispositivo autorizado recebe a credencial do banco. Prefira uma conta exclusiva de leitura.</p>
+<button id="aprovar" type="submit" disabled>Autorizar selecionados</button>
+<output id="aviso" aria-live="polite"></output></div>{% endif %}</form>
+<script src="{% static 'monitoramento/instalacoes.js' %}" defer></script></main></body></html>

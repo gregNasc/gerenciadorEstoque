@@ -131,7 +131,7 @@ def avaliar_ocorrencias(*, agora=None):
     bases_alteradas = set()
     try:
         estados = EstadoOperacaoMonitorada.objects.select_related(
-            'inventario__base', 'agente_atual__equipamento__regional',
+            'inventario__base', 'agente_atual__equipamento__regional', 'ultimo_evento_aplicado',
         ).iterator(chunk_size=100)
         for estado in estados:
             avaliadas += 1
@@ -160,13 +160,13 @@ def avaliar_ocorrencias(*, agora=None):
                 ativas.add(ocorrencia.pk); alteradas += int(mudou)
                 if mudou:
                     bases_alteradas.add((estado.empresa_id, inventario.base_id))
-            if estado.emprestado or (agente and agente.equipamento.regional_id != inventario.base_id):
+            if estado.emprestado or (agente and agente.equipamento_id and agente.equipamento.regional_id != inventario.base_id):
                 ocorrencia, mudou = observar_ocorrencia(
                     empresa_id=estado.empresa_id, regra='BASE_DIVERGENTE',
                     entidade_tipo='INVENTARIO', entidade_chave=inventario.pk,
                     severidade=OcorrenciaMonitoramento.Severidade.INFORMATIVA,
                     titulo='Equipamento emprestado' if estado.emprestado else 'Notebook de outra base',
-                    evidencia={'base_operacao_id': inventario.base_id, 'base_notebook_id': agente.equipamento.regional_id if agente else None},
+                    evidencia={'base_operacao_id': inventario.base_id, 'base_notebook_id': agente.equipamento.regional_id if agente and agente.equipamento_id else None},
                     inventario=inventario, agente=agente, ciclo=ciclo_obj, agora=agora,
                 )
                 ativas.add(ocorrencia.pk); alteradas += int(mudou)

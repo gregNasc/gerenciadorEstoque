@@ -21,7 +21,7 @@ class AgenteNotebook(models.Model):
     )
     equipamento = models.OneToOneField(
         'estoque.Equipamento', on_delete=models.PROTECT,
-        related_name='agente_monitoramento',
+        related_name='agente_monitoramento', null=True, blank=True,
     )
     numero_serie_snapshot = models.CharField(max_length=100)
     chave_hash = models.CharField(
@@ -348,6 +348,23 @@ class EventoMonitoramento(models.Model):
         ).strip().upper()
         self.sequencia_oxxo = (self.sequencia_oxxo or '').strip()
         super().save(*args, **kwargs)
+
+    @property
+    def movimento_painel(self):
+        # Exibe só marcos conhecidos. Mensagens livres podem citar a base de origem.
+        nomes = ('Status Collect', 'Divergências e Não Contados', 'Ruptura Geral',
+                 'Resumo Divergências', 'Resumo Final', 'Finalização', 'Arquivo Final local',
+                 'Atualização dos arquivos', 'Envio original')
+        alterados = {str(item).split(' → ', 1)[0] for item in self.mudancas or []}
+        return ' · '.join([str(self.payload.get('Status Collect') or '')] +
+                          [k for k in nomes[1:] if k in alterados])
+
+    @property
+    def situacao_atual(self):
+        decisao = getattr(self, 'decisao_vinculo', None)
+        if decisao is not None and decisao.estado_aplicado:
+            return 'Vinculado e aplicado'
+        return decisao.get_status_display() if decisao else self.get_situacao_display()
 
     def __str__(self):
         return f'{self.evento} — {self.get_situacao_display()}'
@@ -749,3 +766,20 @@ class HistoricoOcorrenciaMonitoramento(models.Model):
 
     def __str__(self):
         return f'{self.ocorrencia_id} — {self.acao}'
+
+
+class InstalacaoPendente(models.Model):
+    identidade = models.CharField(max_length=64, primary_key=True)
+    serie = models.CharField(max_length=100)
+    publica = models.CharField(max_length=564)
+    prefixo = models.CharField(max_length=8)
+    versao = models.CharField(max_length=40)
+    criada = models.DateTimeField(auto_now_add=True)
+    contato = models.DateTimeField(db_index=True)
+    envelope = models.CharField(max_length=512, blank=True)
+    agente = models.OneToOneField(AgenteNotebook, null=True, on_delete=models.CASCADE)
+
+    @property
+    def assinatura(self):
+        import hashlib
+        return hashlib.sha256(self.publica.encode('ascii')).hexdigest()[:16].upper()

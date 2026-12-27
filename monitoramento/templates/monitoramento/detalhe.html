@@ -41,12 +41,13 @@
     <h2 class="card-header h6 mb-0">Notebook e operação</h2>
     <div class="card-body">
       {% if linha.estado.emprestado %}
-        <p><strong>Equipamento emprestado.</strong> Comunicação calculada pelo recebimento da última leitura aplicada.</p>
+        <p><strong>{% if linha.estado.ultimo_evento_aplicado.base_notebook_snapshot == 'Não cadastrado' %}Equipamento não cadastrado · uso entre empresas{% else %}Equipamento emprestado.{% endif %}</strong> Comunicação calculada pelo recebimento da última leitura aplicada.</p>
       {% endif %}
       <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-2">
         {% if not linha.estado.emprestado %}
+          {% if linha.equipamento %}<div class="col"><dl><dt class="small text-muted">Base de origem</dt><dd>{{ linha.equipamento.regional.nome }}</dd></dl></div>{% endif %}
           <div class="col"><dl class="bg-body-tertiary rounded p-3 h-100 mb-0">
-            <dt class="small text-muted">Patrimônio</dt><dd class="mb-0 text-break">{{ linha.equipamento.patrimonio|default:'—' }}</dd>
+            <dt class="small text-muted">Patrimônio</dt><dd class="mb-0 text-break">{% if linha.agente and not linha.equipamento %}Equipamento não cadastrado{% else %}{{ linha.equipamento.patrimonio|default:'—' }}{% endif %}</dd>
           </dl></div>
           <div class="col"><dl class="bg-body-tertiary rounded p-3 h-100 mb-0">
             <dt class="small text-muted">Número de série</dt><dd class="mb-0 text-break">{{ linha.agente.numero_serie_snapshot|default:'—' }}</dd>
@@ -126,5 +127,7 @@
       <p class="card-body text-muted mb-0">Seu perfil não possui permissão para visualizar o histórico.</p>
     {% endif %}
   </section>
+  <p class="small text-muted" id="monitor-atualizacao"></p>
 </div>
+<script defer src="{% static 'monitoramento/atualizar-operacao.js' %}"></script>
 {% endblock %}

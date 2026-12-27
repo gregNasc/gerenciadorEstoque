@@ -26,19 +26,27 @@ def autenticar_agente(request, *, numero_serie):
     revogado_por_troca = False
     with transaction.atomic():
         agente = (
-            AgenteNotebook.objects.select_for_update()
+            AgenteNotebook.objects.select_for_update(of=('self',))
             .select_related('equipamento__regional__empresa')
             .filter(chave_hash=token_hash)
             .first()
         )
         if agente is None or not agente.ativo or agente.revogado_em is not None:
             raise ErroAutenticacao()
-        equipamento = agente.equipamento
         serie = normalizar_serie(numero_serie)
         if (
             not serie_valida(serie)
             or serie != agente.numero_serie_snapshot
-            or serie != normalizar_serie(equipamento.numero_serie)
+        ):
+            raise ErroAutenticacao(status=403)
+        if not agente.equipamento_id:
+            from monitoramento.services.credenciais import localizar
+            localizar(agente)
+            if not agente.equipamento_id:
+                return agente
+            agente.save(update_fields=["equipamento"])
+        equipamento = agente.equipamento
+        if (serie != normalizar_serie(equipamento.numero_serie)
             or equipamento.status in {'BAIXA', 'INATIVO'}
         ):
             raise ErroAutenticacao(status=403)
